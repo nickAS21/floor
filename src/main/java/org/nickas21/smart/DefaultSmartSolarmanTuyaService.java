@@ -39,6 +39,7 @@ import static org.nickas21.smart.util.HttpUtil.dailyBatteryDischargeKey;
 import static org.nickas21.smart.util.HttpUtil.dailyEnergyBuyKey;
 import static org.nickas21.smart.util.HttpUtil.dailyEnergySellKey;
 import static org.nickas21.smart.util.HttpUtil.getSunRiseSunset;
+import static org.nickas21.smart.util.HttpUtil.gridInternalPowerKey;
 import static org.nickas21.smart.util.HttpUtil.gridRelayStatusKey;
 import static org.nickas21.smart.util.HttpUtil.gridStatusKey;
 import static org.nickas21.smart.util.HttpUtil.gridVoltageL1Key;
@@ -299,7 +300,7 @@ public class DefaultSmartSolarmanTuyaService implements SmartSolarmanTuyaService
      */
     private void updatePowerValue() {
         // Акумулятори для СУМ
-        double totalSolarSum = 0, totalHomeSum = 0, totalGridSum = 0;
+        double totalSolarSum = 0, totalHomeSum = 0, totalGridInternalSum = 0, totalGridSum = 0;
         double batteryPowerSum = 0, bmsCurrentSum = 0, batteryCurrentFactSum = 0;
         double dailyChargeSum = 0, dailyDischargeSum = 0;
         double totalProdSolarSum = 0, dailyProdSolarSum = 0, dailyHomeConsSum = 0;
@@ -327,6 +328,7 @@ public class DefaultSmartSolarmanTuyaService implements SmartSolarmanTuyaService
             totalHomeSum += getDouble(list, loadPowerL2Key);
             totalHomeSum += getDouble(list, loadPowerL3Key);
             totalGridSum += getDouble(list, totalGridPowerKey);
+            totalGridInternalSum += getDouble(list, gridInternalPowerKey);
             bmsCurrentSum += getDouble(list, bmsCurrentKey);
             batteryCurrentFactSum += getDouble(list, batteryCurrentKey);
             dailyChargeSum += getDouble(list, dailyBatteryChargeKey);
@@ -396,6 +398,7 @@ public class DefaultSmartSolarmanTuyaService implements SmartSolarmanTuyaService
         powerValueRealTimeData.setTotalSolarPower(totalSolarSum);
         powerValueRealTimeData.setTotalHomePower(totalHomeSum);
         powerValueRealTimeData.setTotalGridPower(totalGridSum);
+        powerValueRealTimeData.setTotalGridInternalPower(totalGridInternalSum);
         powerValueRealTimeData.setBatteryPowerValue(batteryPowerSum);
         powerValueRealTimeData.setBmsCurrentValue(bmsCurrentSum);
         powerValueRealTimeData.setDailyBatteryCharge(dailyChargeSum);

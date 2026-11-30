@@ -46,6 +46,7 @@ public class PowerValueRealTimeData {
     double totalProductionSolarPower;             // unit W
     double totalHomePower;   // unit W
     double totalGridPower;          // unit W
+    double totalGridInternalPower;          // unit W
     double gridVoltageL1;          // unit V
     double gridVoltageL2;          // unit V
     double gridVoltageL3;          // unit V

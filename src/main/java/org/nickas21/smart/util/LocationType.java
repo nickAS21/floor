@@ -8,17 +8,19 @@ import java.time.ZoneId;
 
 @Getter
 public enum LocationType {
-    DACHA("Dacha", "Country house in Kyiv region", ZoneId.of("Europe/Kyiv")),
-    GOLEGO("Golego", "The flat in Kyiv", ZoneId.of("Europe/Kyiv"));
+    DACHA("Dacha", "Country house in Kyiv region", ZoneId.of("Europe/Kyiv"), 70),
+    GOLEGO("Golego", "The flat in Kyiv", ZoneId.of("Europe/Kyiv"), 10);
 
     private final String nameForFile;
     private final String description;
     private final ZoneId zoneId;
+    private final double inverterPowerDefault;
 
-    LocationType(String nameForFile, String description, ZoneId zoneId) {
+    LocationType(String nameForFile, String description, ZoneId zoneId, double inverterPowerDefault) {
         this.nameForFile = nameForFile;
         this.description = description;
         this.zoneId = zoneId;
+        this.inverterPowerDefault = inverterPowerDefault;
     }
 
     // Додаємо анотацію, щоб Jackson знав, як перетворювати String -> Enum
