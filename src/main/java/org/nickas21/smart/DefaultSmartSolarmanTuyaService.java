@@ -400,6 +400,7 @@ public class DefaultSmartSolarmanTuyaService implements SmartSolarmanTuyaService
         powerValueRealTimeData.setTotalGridPower(totalGridSum);
         powerValueRealTimeData.setTotalGridInternalPower(totalGridInternalSum);
         powerValueRealTimeData.setBatteryPowerValue(batteryPowerSum);
+        powerValueRealTimeData.setBmsBatteryPowerValue(-batteryPowerSum);
         powerValueRealTimeData.setBmsCurrentValue(bmsCurrentSum);
         powerValueRealTimeData.setDailyBatteryCharge(dailyChargeSum);
         powerValueRealTimeData.setDailyBatteryDischarge(dailyDischargeSum);

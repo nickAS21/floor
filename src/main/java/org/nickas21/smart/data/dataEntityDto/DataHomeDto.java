@@ -52,21 +52,24 @@ public class DataHomeDto {
 
     // Dacha -Update real time data: powerValueRealTimeData.getCollectionTime() * 1000
     // Golego
+    // All
     long timestamp;
     // batSocNew - dacha
     double batterySoc;
     String batteryStatus;
     double batteryVol;
     double batteryCurrent;
+    double batteryPower;
     String batteriesFault;
 
+    double inverterPower;
     double solarPower;
     SolarPanelInfoDtos panelInfoDtos = null;
     double homePower;
     double gridPower;
     boolean gridStatusRealTimeOnLine;
     boolean gridStatusRealTimeSwitch;
-    Map<Integer, Double> gridVoltageLs = new ConcurrentHashMap<>();
+    Map<Integer, Double> gridVoltages = new ConcurrentHashMap<>();
 
     double dailyConsumptionPower;
     double dailyGridPower;
@@ -92,7 +95,7 @@ public class DataHomeDto {
         if (gridRelayCodeDachaStateOnLine != null) this.gridStatusRealTimeOnLine = gridRelayCodeDachaStateOnLine;
         Boolean gridRelayCodeDachaStateSwitch = tuyaDeviceService.getGridRelayCodeDachaStateSwitch();
         if (gridRelayCodeDachaStateSwitch != null) this.gridStatusRealTimeSwitch = gridRelayCodeDachaStateSwitch;
-
+        this.inverterPower = LocationType.DACHA.getInverterPowerDefault();
         PowerValueRealTimeData powerValueRealTimeData = solarmanTuyaService.getPowerValueRealTimeData();
         if (powerValueRealTimeData != null && powerValueRealTimeData.getCollectionTime() != null) {
             long ts = powerValueRealTimeData.getCollectionTime() * 1000L;
@@ -113,9 +116,11 @@ public class DataHomeDto {
             this.gridPower = powerValueRealTimeData.getTotalGridInternalPower();
             this.dailyGridPower = powerValueRealTimeData.getDailyEnergyBuy();
             this.dailyConsumptionPower = this.dailyProductionSolarPower + this.dailyGridPower - this.dailyBatteryCharge + this.dailyBatteryDischarge;
-            this.gridVoltageLs.put(1, powerValueRealTimeData.getGridVoltageL1());
-            this.gridVoltageLs.put(2, powerValueRealTimeData.getGridVoltageL2());
-            this.gridVoltageLs.put(3, powerValueRealTimeData.getGridVoltageL3());
+            this.gridVoltages.put(1, powerValueRealTimeData.getGridVoltageL1());
+            this.gridVoltages.put(2, powerValueRealTimeData.getGridVoltageL2());
+            this.gridVoltages.put(3, powerValueRealTimeData.getGridVoltageL3());
+            // Розрахунок фактичного споживання + втрат інверторів: (Вхід) - (Корисний вихід)
+            this.batteryPower = powerValueRealTimeData.getBmsBatteryPowerValue();
         } else {
             UsrTcpWiFiProperties props = usrTcpWiFiParseData.usrTcpWiFiProperties;
             List<Integer> portsDacha = props.getAllPortsInverterDacha();
@@ -135,6 +140,7 @@ public class DataHomeDto {
                     this.batterySoc = batteryBlock106.getSoc();
                     this.batteryVol = batteryBlock106.getBatteryVoltage();
                     this.batteryCurrent = batteryBlock106.getBatteryCurrent();
+                    this.batteryPower = batteryBlock106.getBatteryPower();
                     this.batteryStatus = resolveBatteryStatus(this.batteryCurrent);
                 }
                 // 2. Блок Дому (Load) — строго з Мастера
@@ -167,6 +173,7 @@ public class DataHomeDto {
                 this.dailyProductionSolarPower = dailyProductionSolarSum;
             }
         }
+        applyInverterPower();
 
         DataTemperatureDto temperatureDto = tuyaDeviceService.getTemperatureValueById(tuyaDeviceService.deviceIdTemperatureOutDacha);
         if (temperatureDto != null) {
@@ -214,7 +221,7 @@ public class DataHomeDto {
         List<Integer> batteriesActive = new ArrayList<>();
         double batteryCurrentAll = 0;
         double batterySocAll = 0;
-        double batterySocBat;
+        double batterySocBat = 0;
         String batteryStatusBat = "";
         double batteryVolBat = 0;
         double batteryCurrentBat;
@@ -274,8 +281,12 @@ public class DataHomeDto {
         double batteryVolInv = 0;
         double batteryCurrentInv = 0;
         double homePowerInv = 0;
+        double gridPowerInv = 0;
+        double gridVoltInv = 0;
 
         if (inverterGolegoData90 != null) {
+            // TODO
+            log.info("inverter_Golego_toString: [{}]", inverterGolegoData90.toString());
             batteryVolInv = inverterGolegoData90.getBatteryVoltage() != null ? inverterGolegoData90.getBatteryVoltage() : 0.0;
             if (batteryVolInv > 0) {
                 batterySocInv = Math.round(calculateSocByVoltage(batteryVolInv) * 100.0) / 100.0;
@@ -287,8 +298,12 @@ public class DataHomeDto {
             if (inverterGolegoData90.getLoadOutputActivePower() != null) {
                 homePowerInv = inverterGolegoData90.getLoadOutputActivePower();
             }
-            log.info("GolegoNewTCP fallback to inverter timestamp: [{}], time_TZ:[{}], soc: [{}]%, vol: [{}], cur: [{}], status: [{}], homePower: [{}]",
-                    inverterLastMsWithTz, formatTimestamp(inverterLastMsWithTz, datePatternGridStatus, UTC), batterySocInv, batteryVolInv, batteryCurrentInv, batteryStatusInv, homePowerInv);
+            if (inverterGolegoData90.getPV2_Input_Power() != null) {
+                gridPowerInv = inverterGolegoData90.getPV2_Input_Power();
+            }
+            if (inverterGolegoData90.getAcInputVoltage() != null) {
+                gridVoltInv = inverterGolegoData90.getAcInputVoltage();
+            }
         }
 
         // =========================================================================
@@ -305,12 +320,15 @@ public class DataHomeDto {
                 formatTimestamp(APP_START_TIME, datePatternGridStatus);
         boolean isGridRelayActive = this.gridStatusRealTimeOnLine && this.gridStatusRealTimeSwitch;
 
-        // 4.2.Баланс
-        if (inverterLastMsWithTz > timestampBat && (inverterLastMsWithTz - timestampBat) > usrTcpWiFiService.getRs485PollingPeriodSec() * 1000L) {
+        // 4.2. Баланс: якщо інвертор оновлювався не пізніше ніж 2 хвилини тому відносно BMS — беремо дані інвертора (синхронно з homePower)
+        long invFreshnessWindowMs = 2 * 60 * 1000L; // 120 000 мс (2 хвилини)
+        boolean isInvFresh = inverterGolegoData90 != null
+                && inverterLastMsWithTz > 0
+                && (timestampBat == 0 || (timestampBat - inverterLastMsWithTz) <= invFreshnessWindowMs);
+        if (isInvFresh) {
             this.timestamp = inverterLastMsWithTz;
             this.batteryCurrent = batteryCurrentInv;
             this.batteryVol = batteryVolInv;
-            this.homePower = homePowerInv;
             this.batteryStatus = batteryStatusInv;
         } else {
             this.timestamp = timestampBat;
@@ -320,21 +338,23 @@ public class DataHomeDto {
         }
 
         // 4.2. Калібровка
-        this.homePower = homePowerInv;
+        if (Math.abs(homePowerInv) > 0.001) { // або homePowerInv != 0.0, якщо точне 0
+            this.homePower = homePowerInv;
+        } else {
+            this.homePower = this.golegoHomePowerDefault;
+        }
         this.batterySoc = batterySocBat > 0 ? batterySocBat : 0;
 
         if (this.batterySoc == 0 && this.batteryVol > 0) {
             this.batterySoc = Math.round(calculateSocByVoltage(this.batteryVol) * 100.0) / 100.0;
         }
         this.batteryCurrent = resolveCurrentByGrid(this.batteryCurrent, isGridRelayActive);
+        this.batteryPower =  this.batteryVol * this.batteryCurrent;
+
         BatteryStatus statusByCurrent = getStatusByCurrent(this.batteryCurrent);
-        if (this.batteryStatus == null || this.batteryStatus.isBlank()
+        if (!isGridRelayActive || this.batteryStatus == null || this.batteryStatus.isBlank()
                 || UsrWifiBmsInverterStatus.UNKNOWN.getStatus().equalsIgnoreCase(this.batteryStatus)) {
             this.batteryStatus = statusByCurrent.getType();
-        }
-
-        if (this.homePower == 0) {
-            this.applyHomePowerGolego();
         }
 
         if (isGridRelayActive) {
@@ -346,10 +366,13 @@ public class DataHomeDto {
             } else if (this.batteryCurrent > 0 && this.batteryVol > 0) {
                 chargePower = this.batteryCurrent * this.batteryVol;
             }
-            this.gridPower = this.homePower + chargePower + LocationType.GOLEGO.getInverterPowerDefault();
+            this.gridPower = gridPowerInv == 0 ? this.homePower + chargePower + LocationType.GOLEGO.getInverterPowerDefault() : gridPowerInv;
         } else {
             this.gridPower = 0.0;
+            gridVoltInv = 0.0;
         }
+        this.gridVoltages.put(1, gridVoltInv);
+        applyInverterPower();
 
         // =========================================================================
         // 4.3. critical connect BMS and Inverter
@@ -480,12 +503,8 @@ public class DataHomeDto {
         }
     }
 
-    private void applyHomePowerGolego() {
-        if (this.batteryCurrent < -0.1 && this.batteryVol > 0) {
-            double dischargePower = (this.batteryVol * Math.abs(this.batteryCurrent)) - LocationType.GOLEGO.getInverterPowerDefault();
-            this.homePower = Math.max(0.0, dischargePower);
-        } else {
-            this.homePower = this.golegoHomePowerDefault;
-        }
+    private void applyInverterPower() {
+        double rawInverterPower = (this.gridPower + this.solarPower) - (this.batteryPower + this.homePower);
+        this.inverterPower = Math.round(rawInverterPower * 100.0) / 100.0;
     }
 }

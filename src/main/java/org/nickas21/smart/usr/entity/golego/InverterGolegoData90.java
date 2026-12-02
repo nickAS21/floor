@@ -17,7 +17,7 @@ public class InverterGolegoData90 {
     private Long createdAt = Instant.now().toEpochMilli();
 
     private Integer status;
-    private Double acInputVoltage, acInputFrequency, batteryVoltage;
+    private Double acInputVoltage, acInputFrequency, pV2_Input_Voltage, pV2_Input_Power, batteryVoltage;
     private Integer soc, batteryChargingCurrent, batteryDischargingCurrent;
     private Double loadAcOutputVoltage, acOutputFrequency;
     private Integer loadOutputApparentPower, loadOutputActivePower, acOutputLoadPercent;
@@ -25,15 +25,13 @@ public class InverterGolegoData90 {
     private Integer mainCpuVersion;
 
     private Integer nominalOutputApparentPower, nominalOutputActivePower, nominalOutputVoltage, nominalAcCurrent;
-    private Double ratedBatteryVoltage, comebackUtilityModeVoltage;
-    private Integer nominalOutputVoltageNom;
+    private Double ratedBatteryVoltage, comebackUtilityModeVoltage, bulkChargingVoltage, comebackBatteryModeVoltage;
+    private Integer nominalOutputVoltageNom, nominalOutputCurrent, maxTotalChargeCurrent, maxUtilityChargeCurrent, outPutVoltage;
     private Double nominalOutputFrequency;
-    private Integer nominalOutputCurrent;
-    private Integer maxTotalChargeCurrent, maxUtilityChargeCurrent;
 
     private Integer rezerv06, rezerv08, rezerv28, rezerv30, rezerv36, rezerv38;
-    private Integer rezerv56, rezerv58, rezerv70, rezerv72, rezerv74, rezerv76, rezerv78, rezerv82;
-    private Double rezerv60, rezerv62, rezerv64, rezerv66, rezerv68, comebackBatteryModeVoltage;
+    private Integer rezerv56, rezerv58, rezerv70, rezerv72, rezerv74, rezerv76, rezerv78;
+    private Double rezerv60, rezerv62, rezerv64, rezerv68;
 
     private String[] hexMap = new String[0];
 
@@ -51,8 +49,9 @@ public class InverterGolegoData90 {
         sb.append(formatLine(0, hexMap[0], status, "Статус (" + getStatus() + ")"));
         sb.append(formatLine(2, hexMap[1], acInputVoltage, "Ac Input Voltage"));
         sb.append(formatLine(4, hexMap[2], acInputFrequency, "Hz AC Input Frequency"));
-        sb.append(formatLine(6, hexMap[3], rezerv06, "Rezerv_06"));
-        sb.append(formatLine(8, hexMap[4], rezerv08, "Rezerv_08"));
+        // TODO
+        sb.append(formatLine(6, hexMap[3], rezerv06, "Rezerv_06")); // ?? PV2 input voltage - grid ??
+        sb.append(formatLine(8, hexMap[4], rezerv08, "Rezerv_08")); // ?? PV2 input power - grid ??
         sb.append(formatLine(10, hexMap[5], batteryVoltage, "V (Напруга АКБ)"));
         sb.append(formatLine(12, hexMap[6], soc, "Soc %"));
         sb.append(formatLine(14, hexMap[7], batteryChargingCurrent, "A Battery -> Charging Current "));
@@ -81,7 +80,7 @@ public class InverterGolegoData90 {
         sb.append(formatLine(60, hexMap[30], rezerv60, "V Rezerv_60"));
         sb.append(formatLine(62, hexMap[31], rezerv62, "V Rezerv_62"));
         sb.append(formatLine(64, hexMap[32], rezerv64, "V Rezerv_64"));
-        sb.append(formatLine(66, hexMap[33], rezerv66, "V Rezerv_66"));
+        sb.append(formatLine(66, hexMap[33], bulkChargingVoltage, "V Bulk Charging Voltage"));
         sb.append(formatLine(68, hexMap[34], rezerv68, "V Rezerv_68"));
         sb.append(formatLine(70, hexMap[35], rezerv70, "Rezerv_70"));
         sb.append(formatLine(72, hexMap[36], rezerv72, "Rezerv_72"));
@@ -89,7 +88,7 @@ public class InverterGolegoData90 {
         sb.append(formatLine(76, hexMap[38], rezerv76, "Rezerv_76"));
         sb.append(formatLine(78, hexMap[39], rezerv78, "Rezerv_78"));
         sb.append(formatLine(80, hexMap[40], maxTotalChargeCurrent, "A Max Total Charge Current"));
-        sb.append(formatLine(82, hexMap[41], rezerv82, "Rezerv_82"));
+        sb.append(formatLine(82, hexMap[41], outPutVoltage, "V Out Put Voltage"));
         sb.append(formatLine(84, hexMap[42], maxUtilityChargeCurrent, "A Max Utility Charge Current"));
         sb.append(formatLine(86, hexMap[43], comebackUtilityModeVoltage, "V Comeback Utility Mode Voltage Point Under (SBU Priority)"));
         sb.append(formatLine(88, hexMap[44], comebackBatteryModeVoltage, "V Comeback Battery Mode Voltage Point Under (SBU Priority)"));

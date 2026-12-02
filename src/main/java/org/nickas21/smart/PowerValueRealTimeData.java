@@ -35,6 +35,7 @@ public class PowerValueRealTimeData {
     double bmsTempValue;            // ℃
     String batteryStatusValue;
     double batteryPowerValue;       // unit W
+    double bmsBatteryPowerValue;       // unit W
     double batteryCurrentValue;     // unit A
     double batteryVoltageValue;     // unit V
     double bmsVoltageValue;         // unit V

@@ -17,10 +17,10 @@ import static org.nickas21.smart.usr.data.UsrWifiBmsBatteryStatus.fromCode;
 @Data
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class UsrTcpWifiC0Data {
-
+    // battery
     private double voltageMinV;
-    private double voltageCurV;
-    private double currentCurA;
+    private double voltageCurV; // bat
+    private double currentCurA; // bat
     private double socPercent;
 
     private int bmsStatus;

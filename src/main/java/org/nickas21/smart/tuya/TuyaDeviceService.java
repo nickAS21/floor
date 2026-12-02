@@ -1179,7 +1179,8 @@ public class TuyaDeviceService {
     private void processRelayUpdate(String relayCodeId, boolean desiredState, boolean nightTariff) {
         Device device = this.devices.getDevIds().get(relayCodeId);
         if (device == null || device.currentStateOnLine() == null || !device.currentStateOnLine().getValue()) {
-            log.error("Device Relay Golego switch [{}] is null or offline... update skipped.", relayCodeId);
+            String relayName = device == null ? "no name" : device.getName();
+            log.error("Device Relay Golego [{}] switch [{}] is null or offline... update skipped.", relayName, relayCodeId);
             return;
         }
 

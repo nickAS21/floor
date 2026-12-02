@@ -26,6 +26,7 @@ import static org.nickas21.smart.util.StringUtils.intToHex;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class UsrTcpWifiC1Data {
 
+    // battery cells
     // -------- RAW DATA --------
     private int cellsCount;
     private Map<Integer, Float> cellVoltagesV = new ConcurrentHashMap<>();

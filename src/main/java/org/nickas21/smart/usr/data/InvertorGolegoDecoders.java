@@ -57,7 +57,7 @@ public class InvertorGolegoDecoders {
         entity.setRezerv60(readInt16LE(data, 60) / 100.0);
         entity.setRezerv62(readInt16LE(data, 62) / 100.0);
         entity.setRezerv64(readInt16LE(data, 64) / 100.0);
-        entity.setRezerv66(readInt16LE(data, 66) / 1.0);
+        entity.setBulkChargingVoltage(readInt16LE(data, 66) / 100.0);
         entity.setRezerv68(readInt16LE(data, 68) / 10.0);
         entity.setRezerv70(readInt16LE(data, 70));
         entity.setRezerv72(readInt16LE(data, 72));
@@ -65,7 +65,7 @@ public class InvertorGolegoDecoders {
         entity.setRezerv76(readInt16LE(data, 76));
         entity.setRezerv78(readInt16LE(data, 78));
         entity.setMaxTotalChargeCurrent(readInt16LE(data, 80));
-        entity.setRezerv82(readInt16LE(data, 82));
+        entity.setOutPutVoltage(readInt16LE(data, 82));
         entity.setMaxUtilityChargeCurrent(readInt16LE(data, 84));
         entity.setComebackUtilityModeVoltage(readInt16LE(data, 86) / 10.0);
         entity.setComebackBatteryModeVoltage(readInt16LE(data, 88) / 10.0);
