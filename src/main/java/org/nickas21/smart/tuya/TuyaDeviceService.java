@@ -52,9 +52,7 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Timer;
 import java.util.TimerTask;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
@@ -235,8 +233,8 @@ public class TuyaDeviceService {
             if ((device.getValueSetMaxOn() instanceof Boolean && tempCurrentKey.equals(nameField)) ||
                     (nameField != null && nameField.contains(offOnKey))) {
                 Object valueOld = device.getStatus().get(nameField).getValue();
-                Boolean valueNew = deviceStatus.get(0).get("value").asBoolean();
-                if (valueOld == null || valueOld != valueNew) {
+                boolean valueNew = deviceStatus.get(0).get("value").asBoolean();
+                if (valueOld == null || !valueOld.equals(valueNew)) {
                     DeviceStatus devStatusSwitchNew = new DeviceStatus();
                     devStatusSwitchNew.setValue(deviceStatus.get(0).get("value"));
                     device.setStatus(nameField, devStatusSwitchNew);
@@ -750,9 +748,7 @@ public class TuyaDeviceService {
         }
         if (devices != null) {
             log.info("Init tuya Devices successful: [{}], from [{}]", devices.getDevIds().size(), this.connectionConfiguration.getDeviceIds().length);
-            for (Entry e : devices.getDevIds().entrySet()) {
-                log.info("name: [{}] id: [{}] ", ((Device) e.getValue()).getName(), e.getKey());
-            }
+            devices.getDevIds().forEach((key, value) -> log.info("name: [{}] id: [{}] ", value.getName(), key));
             try {
                 this.updateAllThermostatToMin("start");
             } catch (Exception e) {
@@ -785,7 +781,7 @@ public class TuyaDeviceService {
                     devices.getDevIds().get(deviceId).setConsumptionPower((Integer) devParams[0]);
                     devices.getDevIds().get(deviceId).setValueSetMaxOn(devParams[1]);
                 } else if ("wk".equals(device.getCategory())) {
-                    devices.getDevIds().get(deviceId).setConsumptionPower(2000);
+                    devices.getDevIds().get(deviceId).setConsumptionPower(solarmanStationsService.getSolarmanStation().getDopPowerToMax());
                 }
             } else {
                 log.error("Init tuya Device with Id [{}}] failed... ", deviceId);
@@ -895,10 +891,10 @@ public class TuyaDeviceService {
         }
     }
 
-    public void sendDachaGolegoBatteryChargeRemaining(double batVolNew, double batCurNew, double bmsVolNew, double bmsCurNew, double bmsTempNew, double invTempNew, double batterySocNew,
+    public void sendDachaGolegoBatteryChargeRemaining(double batVolNew, double batCurNew, double bmsVolNew, double bmsCurNew, double bmsTempNew, double invTempNew, double batteryChargeRemainingDacha,
                                                       double  batteryPowerNew, String batteryStatusNew, UsrTcpWiFiBmsSummary usrBmsSummary) {
         bmsCurNew = bmsCurNew == 0 ? batCurNew : bmsCurNew;
-        double batteryChargeRemainingDacha = batterySocNew;
+
         double batteryChargeRemainingGolego = usrBmsSummary == null ? 0 : usrBmsSummary.socPercent();
         Entry<Long, Double> lastUpdateTimeAlarmDacha = new AbstractMap.SimpleEntry<>(Instant.now().toEpochMilli(), batteryChargeRemainingDacha);
         Entry<Long, Double> lastUpdateTimeAlarmGolego = usrBmsSummary == null ? null : new AbstractMap.SimpleEntry<>(usrBmsSummary.timestamp().toEpochMilli(), batteryChargeRemainingGolego);
@@ -1024,25 +1020,25 @@ public class TuyaDeviceService {
     /**
      * Рекурсивний метод, який використовує системний планувальник замість Thread.sleep()
      */
-    private CompletableFuture<DataTemperatureDto> waitForDeviceData(String deviceId, int attempt) {
-        // Якщо перевищили кількість спроб (наприклад, 120 спроб по 2 сек = 4 хв)
-        if (attempt >= 120) {
-            return CompletableFuture.completedFuture(null);
-        }
-
-        // Перевіряємо наявність даних
-        if (this.devices != null && this.devices.getDevIds() != null) {
-            Device device = this.devices.getDevIds().get(deviceId);
-            if (device != null) {
-                return CompletableFuture.completedFuture(new DataTemperatureDto(device.getStatus()));
-            }
-        }
-
-        // Замість sleep — відкладаємо наступну перевірку в Executor
-        return CompletableFuture.supplyAsync(() -> null,
-                        CompletableFuture.delayedExecutor(2, TimeUnit.SECONDS))
-                .thenCompose(v -> waitForDeviceData(deviceId, attempt + 1));
-    }
+//    private CompletableFuture<DataTemperatureDto> waitForDeviceData(String deviceId, int attempt) {
+//        // Якщо перевищили кількість спроб (наприклад, 120 спроб по 2 сек = 4 хв)
+//        if (attempt >= 120) {
+//            return CompletableFuture.completedFuture(null);
+//        }
+//
+//        // Перевіряємо наявність даних
+//        if (this.devices != null && this.devices.getDevIds() != null) {
+//            Device device = this.devices.getDevIds().get(deviceId);
+//            if (device != null) {
+//                return CompletableFuture.completedFuture(new DataTemperatureDto(device.getStatus()));
+//            }
+//        }
+//
+//        // Замість sleep — відкладаємо наступну перевірку в Executor
+//        return CompletableFuture.supplyAsync(() -> null,
+//                        CompletableFuture.delayedExecutor(2, TimeUnit.SECONDS))
+//                .thenCompose(_ -> waitForDeviceData(deviceId, attempt + 1));
+//    }
 
     public String getGridRelayCodeIdGolego() {
         if (this.gridRelayCodeIdGolego == null) {
@@ -1265,8 +1261,11 @@ public class TuyaDeviceService {
         log.info("updateGridRelayDachaSwitchOffOnFirstFloor start: heaterGridOnAutoAllDayDacha [{}], devicesChangeHandleControlDacha [{}], heaterNightAutoOnDachaWinter [{}], SeasonsID [{}], batteryCriticalNightSocWinter [{}]",
                 this.heaterGridOnAutoAllDayDacha, this.devicesChangeHandleControlDacha, this.heaterNightAutoOnDachaWinter,
                 this.solarmanStationsService.getSolarmanStation().getSeasonsId(), this.batteryCriticalNightSocWinterDacha);
-        log.info("this.devices != null [{}], this.devices.getDevIds() != mull [{}], this.devices.getDevIds().get(deviceIdTempScaleKuhny) [{}]",
-                this.devices != null, this.devices.getDevIds() != null, this.devices.getDevIds().get(deviceIdTempScaleKuhny) != null);
+        var devIds = this.devices != null ? this.devices.getDevIds() : null;
+        log.info("devices != null [{}], devIds != null [{}], deviceIdTempScaleKuhny exists [{}]",
+                this.devices != null,
+                devIds != null,
+                devIds != null && devIds.get(deviceIdTempScaleKuhny) != null);
 
         if (this.devices != null && this.devices.getDevIds().get(deviceIdTempScaleKuhny) != null) {
             Integer tempCurKuhny = (Integer) this.devices.getDevIds().get(deviceIdTempScaleKuhny).getStatus().get(tempCurrentKey).getValue();
