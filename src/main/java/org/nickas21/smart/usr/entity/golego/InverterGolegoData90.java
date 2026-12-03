@@ -50,8 +50,8 @@ public class InverterGolegoData90 {
         sb.append(formatLine(2, hexMap[1], acInputVoltage, "Ac Input Voltage"));
         sb.append(formatLine(4, hexMap[2], acInputFrequency, "Hz AC Input Frequency"));
         // TODO
-        sb.append(formatLine(6, hexMap[3], rezerv06, "Rezerv_06")); // ?? PV2 input voltage - grid ??
-        sb.append(formatLine(8, hexMap[4], rezerv08, "Rezerv_08")); // ?? PV2 input power - grid ??
+        sb.append(formatLine(6, hexMap[3], rezerv06, "Rezerv_06")); // ?? PV2/PV1 input voltage - Solar ??
+        sb.append(formatLine(8, hexMap[4], rezerv08, "Rezerv_08")); // ?? PV2/PV1 input power - Solar ??
         sb.append(formatLine(10, hexMap[5], batteryVoltage, "V (Напруга АКБ)"));
         sb.append(formatLine(12, hexMap[6], soc, "Soc %"));
         sb.append(formatLine(14, hexMap[7], batteryChargingCurrent, "A Battery -> Charging Current "));

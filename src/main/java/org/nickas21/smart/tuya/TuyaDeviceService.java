@@ -61,8 +61,8 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
 import static org.nickas21.smart.solarman.BatteryStatus.ALARM;
-import static org.nickas21.smart.solarman.BatteryStatus.MIN_DISCHARGING_DAY_45;
 import static org.nickas21.smart.solarman.BatteryStatus.DISCHARGING;
+import static org.nickas21.smart.solarman.BatteryStatus.MIN_DISCHARGING_DAY_45;
 import static org.nickas21.smart.solarman.BatteryStatus.NOT_CHARGING_DAY_MORE_70;
 import static org.nickas21.smart.tuya.constant.TuyaApi.CODE;
 import static org.nickas21.smart.tuya.constant.TuyaApi.COMMANDS;
@@ -629,6 +629,12 @@ public class TuyaDeviceService {
 
     private RequestEntity<Object> createGetTuyaRequest(String path, boolean isGetToken) {
         HttpMethod httpMethod = HttpMethod.GET;
+        // TODO for delete device from Developer Platform Tuya
+//        if (path.split("/").length == 5){
+//            String deviceIdDel = "bf11fce4b500291373jnn2";  // old Boiler Golego: bfcab8c0ea0c698dd1smap; Kuhny:	bf6c65fa548db455c5xty8; Vanna Termostat	bf11fce4b500291373jnn2
+//            httpMethod = HttpMethod.DELETE;
+//            path = String.format(DEL_DEVICES_ID_URL_PATH, deviceIdDel);
+//        }
         String ts = String.valueOf(System.currentTimeMillis());
         HttpHeaders httpHeaders = createHeaders(ts);
         if (!isGetToken) httpHeaders.add("access_token", getTuyaToken().getAccessToken());
@@ -759,34 +765,34 @@ public class TuyaDeviceService {
 
     private Device initDeviceTuya(String deviceId, Object... devParams) throws Exception {
         Device device = null;
-            String path = String.format(GET_DEVICES_ID_URL_PATH, deviceId);
-            RequestEntity<Object> requestEntity = createGetTuyaRequest(path, false);
-            ResponseEntity<ObjectNode> responseEntity = sendRequest(requestEntity);
-            if (responseEntity != null && responseEntity.getBody() != null) {
-                JsonNode result = responseEntity.getBody().get("result");
-                device = treeToValue(result, Device.class);
-                device.setStatusOnline(result);
-                devices.getDevIds().put(deviceId, device);
-                path = String.format(GET_DEVICE_STATUS_URL_PATH, deviceId);
-                requestEntity = createGetTuyaRequest(path, false);
-                responseEntity = sendRequest(requestEntity);
-                if (responseEntity != null) {
-                    if (responseEntity.getBody() != null && responseEntity.getBody().has("result")) {
-                        result = responseEntity.getBody().get("result");
-                        devices.getDevIds().get(deviceId).setStatus(result);
-                    }
-                    if (devParams.length > 0) {
-                        devices.getDevIds().get(deviceId).setConsumptionPower((Integer) devParams[0]);
-                        devices.getDevIds().get(deviceId).setValueSetMaxOn(devParams[1]);
-                    } else if ("wk".equals(device.getCategory())) {
-                        devices.getDevIds().get(deviceId).setConsumptionPower(2000);
-                    }
-                } else {
-                    log.error("Init tuya Device with Id [{}}] failed... ", deviceId);
+        String path = String.format(GET_DEVICES_ID_URL_PATH, deviceId);
+        RequestEntity<Object> requestEntity = createGetTuyaRequest(path, false);
+        ResponseEntity<ObjectNode> responseEntity = sendRequest(requestEntity);
+        if (responseEntity != null && responseEntity.getBody() != null) {
+            JsonNode result = responseEntity.getBody().get("result");
+            device = treeToValue(result, Device.class);
+            device.setStatusOnline(result);
+            devices.getDevIds().put(deviceId, device);
+            path = String.format(GET_DEVICE_STATUS_URL_PATH, deviceId);
+            requestEntity = createGetTuyaRequest(path, false);
+            responseEntity = sendRequest(requestEntity);
+            if (responseEntity != null) {
+                if (responseEntity.getBody() != null && responseEntity.getBody().has("result")) {
+                    result = responseEntity.getBody().get("result");
+                    devices.getDevIds().get(deviceId).setStatus(result);
+                }
+                if (devParams.length > 0) {
+                    devices.getDevIds().get(deviceId).setConsumptionPower((Integer) devParams[0]);
+                    devices.getDevIds().get(deviceId).setValueSetMaxOn(devParams[1]);
+                } else if ("wk".equals(device.getCategory())) {
+                    devices.getDevIds().get(deviceId).setConsumptionPower(2000);
                 }
             } else {
-                log.warn("Device with id [{}] is not available", deviceId);
+                log.error("Init tuya Device with Id [{}}] failed... ", deviceId);
             }
+        } else {
+            log.warn("Device with id [{}] is not available", deviceId);
+        }
         return device;
     }
 

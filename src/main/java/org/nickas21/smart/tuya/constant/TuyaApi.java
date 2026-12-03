@@ -9,6 +9,7 @@ public class TuyaApi {
     public  final static String GET_TUYA_REFRESH_TOKEN_URL_PATH = "/v1.0/token/%s";
     public  final static int  GET_TUYA_REFRESH_TOKEN_ERROR_1010 = 1010; // "token is expired"
     public  final static String GET_DEVICES_ID_URL_PATH = "/v1.1/iot-03/devices/%s";
+    public  final static String DEL_DEVICES_ID_URL_PATH = "/v2.0/cloud/thing/%s";
 //    public  final static String GET_DEVICES_IDS_URL_PATH = "/v1.3/iot-03/devices";
 //    public  final static String GET_DEVICES_IDS_URL_PATH = "/v1.3/iot-03/devices?category=xx&product_id=xx&name=xx&device_ids=xx&last_row_key=xx&page_size=xx";
     public  final static String GET_DEVICES_IDS_URL_PATH = "/v1.3/iot-03/devices?category=&product_id=&name=&device_ids=&last_row_key=bfa715581477683002qb4l&page_size=100";
