@@ -66,9 +66,9 @@ public class DataHomeDto {
     double solarPower;
     SolarPanelInfoDtos panelInfoDtos = null;
     double homePower;
-    double gridPower;
     boolean gridStatusRealTimeOnLine;
     boolean gridStatusRealTimeSwitch;
+    double gridPower;
     Map<Integer, Double> gridVoltages = new ConcurrentHashMap<>();
 
     double dailyConsumptionPower;
@@ -298,6 +298,8 @@ public class DataHomeDto {
             if (inverterGolegoData90.getAcInputVoltage() != null) {
                 gridVoltInv = inverterGolegoData90.getAcInputVoltage();
             }
+            log.info("Golego inverter Data90: lastTime: [{}], homePower: [{}]. gridVoltInv [{}], batterySoc: [{}], batteryStatus: [{}], batteryVol [{}], batteryCurrent [{}]",
+                    formatTimestamp(inverterLastMsWithTz, datePatternGridStatus), homePowerInv, gridVoltInv, batterySocInv, batteryStatusInv, batteryVolInv, batteryCurrentInv);
         }
 
         // =========================================================================
@@ -347,16 +349,26 @@ public class DataHomeDto {
         }
 
         if (isGridRelayActive) {
-            double chargePower = 0.0;
-            if (inverterGolegoData90 != null
-                    && inverterGolegoData90.getBatteryChargingCurrent() != null
-                    && inverterGolegoData90.getBatteryVoltage() != null) {
-                chargePower = inverterGolegoData90.getBatteryChargingCurrent() * inverterGolegoData90.getBatteryVoltage();
-            } else if (this.batteryCurrent > 0 && this.batteryVol > 0) {
-                chargePower = this.batteryCurrent * this.batteryVol;
+            DataGridRelayDto dataGridRelayGolegoDto = tuyaDeviceService.getGridRelayValueGolego();
+            boolean hasRelayTelemetry = dataGridRelayGolegoDto != null && dataGridRelayGolegoDto.getTimeStamp() != null;
+            if (hasRelayTelemetry) {
+                this.gridPower = dataGridRelayGolegoDto.getGridPower();
+                if (dataGridRelayGolegoDto.getGridVoltage() > 0) {
+                    gridVoltInv = dataGridRelayGolegoDto.getGridVoltage();
+                }
+                applyInverterPower();
+            } else {
+                double chargePower = 0.0;
+                if (inverterGolegoData90 != null
+                        && inverterGolegoData90.getBatteryChargingCurrent() != null
+                        && inverterGolegoData90.getBatteryVoltage() != null) {
+                    chargePower = inverterGolegoData90.getBatteryChargingCurrent() * inverterGolegoData90.getBatteryVoltage();
+                } else if (this.batteryCurrent > 0 && this.batteryVol > 0) {
+                    chargePower = this.batteryCurrent * this.batteryVol;
+                }
+                this.inverterPower = LocationType.GOLEGO.getInverterPowerDefault();
+                this.gridPower = this.homePower + chargePower + this.inverterPower;
             }
-            this.inverterPower = LocationType.GOLEGO.getInverterPowerDefault();
-            this.gridPower = this.homePower + chargePower + this.inverterPower;
         } else {
             this.gridPower = 0.0;
             gridVoltInv = 0.0;

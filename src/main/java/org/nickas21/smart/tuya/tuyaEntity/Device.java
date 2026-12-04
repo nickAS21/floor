@@ -53,6 +53,10 @@ public class Device {
     private String asset_id;
     private String gateway_id;
     private String bizCodeLast;
+    private Double cur_power;
+    private Double cur_current;
+    private Double cur_voltage;
+    Map<Integer, Double> gridVoltages = new ConcurrentHashMap<>();
 
     public void setStatus (JsonNode statusNodes) {
         if (statusNodes.isArray()) {

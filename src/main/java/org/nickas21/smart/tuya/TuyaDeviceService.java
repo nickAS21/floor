@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
+import org.nickas21.smart.data.dataEntityDto.DataGridRelayDto;
 import org.nickas21.smart.data.dataEntityDto.DataTemperatureDto;
 import org.nickas21.smart.data.service.TelegramService;
 import org.nickas21.smart.data.telegram.TelegramBot;
@@ -81,6 +82,7 @@ import static org.nickas21.smart.util.HttpUtil.isNightTariff;
 import static org.nickas21.smart.util.HttpUtil.isSwitchRelayAfterNightOff;
 import static org.nickas21.smart.util.HttpUtil.minutesNightTariffStartDopDacha;
 import static org.nickas21.smart.util.HttpUtil.minutesNightTariffStartDopGolego;
+import static org.nickas21.smart.util.HttpUtil.offOnGridRelayDachaKey;
 import static org.nickas21.smart.util.HttpUtil.offOnKey;
 import static org.nickas21.smart.util.HttpUtil.tempCurrentKey;
 import static org.nickas21.smart.util.HttpUtil.tempCurrentKuhnyMin;
@@ -345,7 +347,7 @@ public class TuyaDeviceService {
         Object valueOld;
         if (valueNew instanceof Boolean) {
             fieldNameValueUpdate = gridRelayDopPrefixDacha.equals(v.getValueSetMaxOn()) ||
-                    boilerRelayDopPrefixGolego.equals(v.getValueSetMaxOn()) ? offOnKey + "_1" : offOnKey;
+                    boilerRelayDopPrefixGolego.equals(v.getValueSetMaxOn()) ? offOnGridRelayDachaKey : offOnKey;
             valueOld = v.getStatusValue(fieldNameValueUpdate, false);
         } else if (v.getValueSetMaxOn() != null && v.getValueSetMaxOn() instanceof Boolean) {
             fieldNameValueUpdate = offOnKey;
@@ -775,6 +777,11 @@ public class TuyaDeviceService {
             if (responseEntity != null) {
                 if (responseEntity.getBody() != null && responseEntity.getBody().has("result")) {
                     result = responseEntity.getBody().get("result");
+                    if (deviceId.equals("bf009f00764ff75397naqk")) {
+                        log.info("Status gridRelayGolego: [{}] [{}]", deviceId, result.toString());
+                    } else if (deviceId.equals("bf486f484c2ec56ff9bnpq")) {
+                        log.info("Status gridRelayDacha  [{}] [{}]", deviceId, result.toString());
+                    }
                     devices.getDevIds().get(deviceId).setStatus(result);
                 }
                 if (devParams.length > 0) {
@@ -1094,7 +1101,7 @@ public class TuyaDeviceService {
     public Boolean getGridRelayCodeDachaStateSwitch() {
         if (this.getGridRelayCodeIdDacha() != null) {
             Device gridDevice = this.devices.getDevIds().get(this.getGridRelayCodeIdDacha());
-            String keySwitchDacha = offOnKey + "_1";
+            String keySwitchDacha = offOnGridRelayDachaKey;
             if (gridDevice != null && gridDevice.getStatus() != null && gridDevice.getStatus().containsKey(keySwitchDacha)) {
                 Object statusValueDacha = gridDevice.getStatus().get(keySwitchDacha).getValue();
                 if (statusValueDacha instanceof Boolean){
@@ -1103,6 +1110,33 @@ public class TuyaDeviceService {
                     return ((BooleanNode)(statusValueDacha)).asBoolean();
                 }
             }
+        }
+        return null;
+    }
+
+    public DataGridRelayDto getGridRelayValueGolego() {
+        // 1. Швидка перевірка кешу
+        String deviceIdGridRelay =this.getGridRelayCodeIdGolego();
+        if (this.devices != null && this.devices.getDevIds() != null) {
+            Device device = this.devices.getDevIds().get(deviceIdGridRelay);
+            if (device != null && device.getStatus() != null) {
+                return new DataGridRelayDto(device.getStatus());
+            }
+        }
+
+        // 2. Якщо пристрою немає в кеші — пробуємо отримати напряму з Tuya API без 4-хвилинного зависання UI
+        if (this.devices != null && hasValidAccessToken()) {
+            try {
+                log.info("Device Golego Relay {} not in cache. Fetching status from Tuya API...", deviceIdGridRelay);
+                Device device = initDeviceTuya(deviceIdGridRelay);
+                if (device != null && device.getStatus() != null) {
+                    return new DataGridRelayDto(device.getStatus());
+                }
+            } catch (Exception e) {
+                log.warn("Failed to fetch Device Golego Relay {} on demand: {}", deviceIdGridRelay, e.getMessage());
+            }
+        } else {
+            log.debug("Device Golego Relay {} not in cache yet (Tuya service is still initializing).", deviceIdGridRelay);
         }
         return null;
     }

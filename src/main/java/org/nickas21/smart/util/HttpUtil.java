@@ -33,6 +33,11 @@ public class HttpUtil {
     ));
     public static final Integer tempCurrentKuhnyMin = 2;
     public static final String offOnKey = "switch";
+    public static final String offOnGridRelayDachaKey = "switch_1";
+    public static final String powerGridRelayGolegoKey = "cur_power";
+    public static final String relayStatusGridRelayGolegoKey = "relay_status";
+    public static final String voltageGridRelayGolegoKey = "cur_voltage";
+    public static final String currentGridRelayGolegoKey = "cur_current";
     public static final String tempSetKey = "temp_set";
     public static final String tempCurrentKey = "temp_current";
     public static final String invProtocolVerKey = "PTCv1";
