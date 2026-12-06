@@ -12,7 +12,7 @@
 
     <groupId>org.nickas21.solar.pulsar.tuya</groupId>
     <artifactId>floor</artifactId>
-    <version>7.54-SNAPSHOT</version>
+    <version>7.56-SNAPSHOT</version>
     <description>Smart home, underfloor heating control from solar panels</description>
     <packaging>jar</packaging>
 
@@ -27,6 +27,7 @@
         <!-- Перевизначення версії OpenTelemetry для Spring Boot Parent -->
         <opentelemetry.version>1.68.0</opentelemetry.version>
         <bouncycastle.version>1.87</bouncycastle.version>
+        <logback.version>1.6.7</logback.version>
     </properties>
 
     <dependencyManagement>

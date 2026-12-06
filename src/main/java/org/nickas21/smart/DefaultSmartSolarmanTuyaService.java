@@ -1,6 +1,5 @@
 package org.nickas21.smart;
 
-import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.nickas21.smart.data.service.DataUnitService;
@@ -12,7 +11,6 @@ import org.nickas21.smart.solarman.SolarmanStationsService;
 import org.nickas21.smart.solarman.api.RealTimeData;
 import org.nickas21.smart.solarman.api.RealTimeDataValue;
 import org.nickas21.smart.tuya.TuyaDeviceService;
-import org.nickas21.smart.usr.config.UsrTcpWiFiProperties;
 import org.nickas21.smart.usr.entity.golego.UsrTcpWiFiBmsSummary;
 import org.nickas21.smart.usr.service.UsrTcpWiFiParseData;
 import org.nickas21.smart.util.DynamicScheduler;
@@ -101,7 +99,6 @@ public class DefaultSmartSolarmanTuyaService implements SmartSolarmanTuyaService
     @Getter
     private String version;
 
-    private UsrTcpWiFiProperties tcpProps;
     private final SolarmanStationsService solarmanStationsService;
     private final TuyaDeviceService tuyaDeviceService;
 
@@ -118,11 +115,6 @@ public class DefaultSmartSolarmanTuyaService implements SmartSolarmanTuyaService
     public DefaultSmartSolarmanTuyaService(SolarmanStationsService solarmanStationsService, TuyaDeviceService tuyaDeviceService) {
         this.solarmanStationsService = solarmanStationsService;
         this.tuyaDeviceService = tuyaDeviceService;
-    }
-
-    @PostConstruct
-    public void init() {
-        this.tcpProps = usrTcpWiFiParseData.getUsrTcpWiFiProperties();
     }
 
     @Override
@@ -495,8 +487,7 @@ public class DefaultSmartSolarmanTuyaService implements SmartSolarmanTuyaService
                 long deltaSunRise = this.curDate.toEpochMilli() - this.sunRiseMax;
                 double deltaBatSocMinMin = deltaSunRise * this.batSocMinInMilliSec;
                 double batSocMin = solarmanStationsService.getSolarmanStation().getBatSocMinMin() + deltaBatSocMinMin;
-                return batSocMin < solarmanStationsService.getSolarmanStation().getBatSocMinMax() ? batSocMin :
-                        solarmanStationsService.getSolarmanStation().getBatSocMinMax();
+                return Math.min(batSocMin, solarmanStationsService.getSolarmanStation().getBatSocMinMax());
             } else if (this.curDate.toEpochMilli() > this.sunRiseDate && this.sunRiseMax != null && this.curDate.toEpochMilli() <= this.sunRiseMax) {
                 return solarmanStationsService.getSolarmanStation().getBatSocMinMin();
             }
