@@ -424,8 +424,8 @@ public class TuyaDeviceService {
                                         device.getName(), deviceUpdate.getFieldNameValueUpdate(), lastValue, changeValue);
                             }
                         } catch (Exception e) {
-                            log.error("Timer: Device: [{}] Update. [{}], intervalMillis: [{}], timeoutSecUpdateMillis [{}], size [{}]",
-                                    device.getName(), e.getMessage(), intervalMillis, timeoutSecUpdateMillis, size);
+                            log.error("Timer: Device: [{}] Update failed. [{}], intervalMillis: [{}], timeoutSecUpdateMillis [{}], size [{}]",
+                                    device.getName(), e.getMessage(), intervalMillis, timeoutSecUpdateMillis, size, e);
                         }
                     });
                     // Stop the timer when iteration is complete
@@ -801,6 +801,7 @@ public class TuyaDeviceService {
 
     //    https://openapi.tuyaeu.com/v1.0/iot-03/devices/bfa715581477683002qb4l/freeze-state
     private ResponseEntity<ObjectNode> sendRequest(RequestEntity<Object> requestEntity) throws Exception {
+        String rawBody = null;
         try {
             ResponseEntity<String> responseEntityStr =
                     httpClient.exchange(
@@ -809,15 +810,19 @@ public class TuyaDeviceService {
                             requestEntity,
                             String.class
                     );
+            rawBody = responseEntityStr.getBody();
 
             ResponseEntity<ObjectNode> responseEntity = toResponseEntityObjectNode(responseEntityStr);
             if (!HttpStatus.OK.equals(responseEntity.getStatusCode())) {
+                log.error("Non-OK status [{}] for url: [{}], rawBody: [{}]",
+                        responseEntity.getStatusCode(), requestEntity.getUrl(), rawBody);
                 throw new RuntimeException(String.format("No response for device command request! Reason code from Tuya Cloud: %s", responseEntity.getStatusCode()));
             } else {
-                JsonNode body = toJsonNode(responseEntityStr.getBody());
+                JsonNode body = toJsonNode(rawBody);
                 if (body != null && body.get("success").asBoolean()) {
                     return responseEntity;
                 } else {
+                    log.error("Unsuccessful response from Tuya for url: [{}], rawBody: [{}]", requestEntity.getUrl(), rawBody);
                     assert responseEntity.getBody() != null;
                     if (responseEntity.getBody().has("code") && responseEntity.getBody().has("msg")) {
                         log.error("code: [{}], msg: [{}]", responseEntity.getBody().get("code").asInt(), responseEntity.getBody().get("msg").asText());
@@ -826,8 +831,10 @@ public class TuyaDeviceService {
                 }
             }
         } catch (Exception e) {
-            log.error("Method: [{}], url: [{}], body: [{}]. ", requestEntity.getMethod(), requestEntity.getUrl(), requestEntity.getBody(), e);
-            throw new Exception(e.getMessage());
+            log.error("Method: [{}], url: [{}], body: [{}], rawBody: [{}]. ",
+                    requestEntity.getMethod(), requestEntity.getUrl(), requestEntity.getBody(), rawBody, e);
+            String msgWithRaw = e.getMessage() + " | rawBody: " + rawBody;
+            throw new Exception(msgWithRaw, e);
         }
     }
 
