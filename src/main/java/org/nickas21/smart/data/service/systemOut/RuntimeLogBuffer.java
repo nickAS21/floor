@@ -54,6 +54,14 @@ public class RuntimeLogBuffer {
         return "=== New Start [" + timeStr + "] -> ver: " + version + " ===\n";
     }
 
+    private String buildDayStartMarker(LocalDate date) {
+        return "=== Start of Day [" + date + "] ===\n";
+    }
+
+    private String buildDayEndMarker(LocalDate date) {
+        return "=== End of Day [" + date + "] ===\n";
+    }
+
     @PostConstruct
     public synchronized void init() {
         try {
@@ -71,6 +79,7 @@ public class RuntimeLogBuffer {
                 if (!all.isEmpty() && !all.get(0).trim().isEmpty()) {
                     LocalDate fileDate = LocalDate.parse(all.get(0).trim());
                     if (currentDate.isAfter(fileDate)) {
+                        appendEndOfDayMarker(currentFile, fileDate); // [NEW] дописуємо кінець дня перед перенесенням у previous
                         Files.move(currentFile, previousFile, StandardCopyOption.REPLACE_EXISTING);
                         createNewCurrentFile(currentDate, startBanner);
                     } else {
@@ -162,6 +171,7 @@ public class RuntimeLogBuffer {
         if (logDate != null && logDate.isAfter(currentDate)) {
             try {
                 if (Files.exists(currentFile)) {
+                    appendEndOfDayMarker(currentFile, currentDate);
                     Files.move(currentFile, previousFile, StandardCopyOption.REPLACE_EXISTING);
                 }
                 createNewCurrentFile(logDate, null);
@@ -170,11 +180,21 @@ public class RuntimeLogBuffer {
         }
     }
 
+    private void appendEndOfDayMarker(Path targetFile, LocalDate date) throws IOException {
+        if (targetFile != null && Files.exists(targetFile)) {
+            Files.writeString(targetFile, buildDayEndMarker(date), StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        }
+    }
+
     private void createNewCurrentFile(LocalDate date, String firstEntry) throws IOException {
         currentDate = date;
         lines.clear();
         StringBuilder header = new StringBuilder();
         header.append(currentDate).append("\n");
+        String dayStartMarker = buildDayStartMarker(currentDate); // маркер старту дня
+        header.append(dayStartMarker); // додаємо маркер старту дня у файл
+        addLineToMemory(dayStartMarker); // додаємо маркер старту дня у буфер пам'яті
         if (firstEntry != null) {
             header.append(firstEntry);
             addLineToMemory(firstEntry);
@@ -189,7 +209,9 @@ public class RuntimeLogBuffer {
         }
         try {
             if (!Files.exists(currentFile)) {
-                Files.writeString(currentFile, currentDate + "\n" + line, StandardCharsets.UTF_8,
+                String dayStartMarker = buildDayStartMarker(currentDate);
+                addLineToMemory(dayStartMarker);
+                Files.writeString(currentFile, currentDate + "\n" + dayStartMarker + line, StandardCharsets.UTF_8,
                         StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
             } else {
                 Files.writeString(currentFile, line, StandardCharsets.UTF_8,

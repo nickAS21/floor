@@ -108,7 +108,7 @@ public class UsrTcpWiFiService {
             Files.createDirectories(Paths.get(logsDir));
             log.info("LogsDir: [{}], Starting USR TCP WiFi listeners...", logsDir);
             usrTcpWiFiLogWriter.init(this.logsDir, usrTcpLogsWiFiProperties);
-            for (int port : ports) {
+            for (int port : portStatusMap.keySet()) {
                 Thread t = new Thread(() -> listenOnPort(port), "usr-tcp-listener-" + port);
                 t.setDaemon(true);
                 t.start();

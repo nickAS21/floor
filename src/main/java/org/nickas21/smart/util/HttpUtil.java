@@ -94,10 +94,11 @@ public class HttpUtil {
     // Проблема: якщо реальний час: 18:40, Дача лічильник 17:27 => +1:13
     // Поправка                      00:13                     23:00
     public static final int timeLocalNightTariffStart = 23;
-    public static final int hourNightTariffStartDopDacha = 0; //  New Gama300
-    public static final int minutesNightTariffStartDopDacha = 0; //  New Gama300
-    public static final int hourNightTariffStartDopGolego = 0; //  Проблема: якщо реальний час: Дача лічильник  => +1:17 Станом на 10/10/2025 => Тому включення полів в 0:30
-    public static final int minutesNightTariffStartDopGolego = 0; //  Проблема: якщо реальний час: Дача лічильник  => +1:17 Станом на 10/10/2025 => Тому включення полів в 0:30
+    // перенtсено до enum LocationType
+//    public static final int hourNightTariffStartDopDacha = 0; //  New Gama300
+//    public static final int minutesNightTariffStartDopDacha = 0; //  New Gama300
+//    public static final int hourNightTariffStartDopGolego = 0; //  Проблема: якщо реальний час: Дача лічильник  => +1:17 Станом на 10/10/2025 => Тому включення полів в 0:30
+//    public static final int minutesNightTariffStartDopGolego = 0; //  Проблема: якщо реальний час: Дача лічильник  => +1:17 Станом на 10/10/2025 => Тому включення полів в 0:30
     public static final int hourNightTariffFinish = 6;
     public static final int minutesNightTariffFinish = 50;  // Finish night tariff 6:50
 
@@ -221,16 +222,27 @@ public class HttpUtil {
     /**
      * if dop = 1:20 - then in one day, else if dop = 0 then two day
      */
-    public static boolean isNightTariff(int dopHour, int dopMinutes) {
-        int currentTotalMinutes = getCurrentTotalMinutes();
-        int startTotalMinutes = (timeLocalNightTariffStart * 60) + (dopHour * 60 + dopMinutes);
-        // last from 26*60 = 1440 min
-        startTotalMinutes %= 1440;
-        int endTotalMinutes = (hourNightTariffFinish) * 60 + minutesNightTariffFinish;
+    public static boolean isNightTariff(LocationType locationType) {
+        return isNightTariff(Instant.now().toEpochMilli(), locationType);
+    }
 
-        if (startTotalMinutes > endTotalMinutes) { // two day
+    public static boolean isNightTariff(long timestamp, LocationType locationType) {
+        int dopHour = (locationType != null) ? locationType.getDopHour() : 0;
+        int dopMinutes = (locationType != null) ? locationType.getDopMinutes() : 0;
+        ZoneId zoneId = (locationType != null && locationType.getZoneId() != null)
+                ? locationType.getZoneId()
+                : ZoneId.systemDefault();
+
+        ZonedDateTime zdt = Instant.ofEpochMilli(timestamp).atZone(zoneId);
+        int currentTotalMinutes = zdt.getHour() * 60 + zdt.getMinute();
+
+        int startTotalMinutes = (timeLocalNightTariffStart * 60) + (dopHour * 60 + dopMinutes);
+        startTotalMinutes %= 1440;
+        int endTotalMinutes = hourNightTariffFinish * 60 + minutesNightTariffFinish;
+
+        if (startTotalMinutes > endTotalMinutes) { // через північ (наприклад, 23:00 -> 06:50)
             return currentTotalMinutes >= startTotalMinutes || currentTotalMinutes < endTotalMinutes;
-        } else {    // one day
+        } else { // в межах однієї доби
             return currentTotalMinutes >= startTotalMinutes && currentTotalMinutes < endTotalMinutes;
         }
     }

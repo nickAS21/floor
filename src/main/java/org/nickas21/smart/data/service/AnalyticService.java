@@ -9,6 +9,7 @@ import org.nickas21.smart.data.dataEntityDto.DataHomeDto;
 import org.nickas21.smart.data.dataEntityDto.DataTemperatureDto;
 import org.nickas21.smart.tuya.TuyaDeviceService;
 import org.nickas21.smart.usr.service.UsrTcpWiFiService;
+import org.nickas21.smart.util.HttpUtil;
 import org.nickas21.smart.util.LocationType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -46,12 +47,6 @@ public class AnalyticService {
     @Value("${smart.analytic.dir:./analytic/}")
     private String dirAnalytic;
 
-    @Value("${smart.analytic.zones.day-start}")
-    private int dayStart;
-
-    @Value("${smart.analytic.zones.night-start}")
-    private int nightStart;
-
     @Value("${smart.analytic.golego.update-rate:300000}")
     private long updateRateMs;
 
@@ -69,7 +64,7 @@ public class AnalyticService {
     @PostConstruct
     public void init() {
         for (LocationType locationType : LocationType.values()) {
-            LocalDate today = LocalDate.now(UTC);;
+            LocalDate today = LocalDate.now(UTC);
             initAndUpdateCash(today, locationType);
         }
     }
@@ -122,7 +117,7 @@ public class AnalyticService {
     public void updateAndSaveAnalytic() {
         for (LocationType locationType : LocationType.values()) {
 
-            LocalDate today = LocalDate.now(UTC);;
+            LocalDate today = LocalDate.now(UTC);
             LocalDate yesterday = today.minusDays(1);
             String todayKey = generateMapDateKey(today, locationType);
             String yesterdayKey = generateMapDateKey(yesterday, locationType);
@@ -148,12 +143,16 @@ public class AnalyticService {
         String mapDateKey = generateMapDateKey(date, location);
         Path path = getPathFile(location, monthSuffix);
 
-        if (this.analyticCache.containsKey(mapDateKey)) {
-            List<DataAnalyticDto> lastAnalyticDtoCashS = this.analyticCache.get(mapDateKey);
-            DataAnalyticDto lastAnalyticDtoCash = lastAnalyticDtoCashS.getLast();
-            log.warn("Last from analyticCache DataAnalyticDto - [{}], timestampLong: [{}], timestampStr: [{}], soc: [{}]% ",
-                    location.getNameForFile(), lastAnalyticDtoCash.getTimestamp(), formatTimestamp(lastAnalyticDtoCash.getTimestamp(), datePatternGridStatus, UTC), lastAnalyticDtoCash.getBmsSoc());
-            return this.analyticCache.get(mapDateKey);
+        List<DataAnalyticDto> cachedList = this.analyticCache.get(mapDateKey);
+        if (cachedList != null) {
+            if (!cachedList.isEmpty()) {
+                DataAnalyticDto lastAnalyticDtoCash = cachedList.getLast();
+                log.warn("Last from analyticCache DataAnalyticDto - [{}], timestampLong: [{}], timestampStr: [{}], soc: [{}]% ",
+                        location.getNameForFile(), lastAnalyticDtoCash.getTimestamp(),
+                        formatTimestamp(lastAnalyticDtoCash.getTimestamp(), datePatternGridStatus, UTC),
+                        lastAnalyticDtoCash.getBmsSoc());
+            }
+            return cachedList;
         }
 
         if (Files.exists(path)) {
@@ -162,11 +161,18 @@ public class AnalyticService {
                 Map<String, List<DataAnalyticDto>> monthlyMap = objectMapper.readValue(content, new TypeReference<>() {});
                 if (monthlyMap != null && monthlyMap.containsKey(mapDateKey)) {
                     List<DataAnalyticDto> dayPoints = monthlyMap.get(mapDateKey);
-                    this.analyticCache.put(mapDateKey, dayPoints);
-                    DataAnalyticDto lastAnalyticDtoFile = dayPoints.getLast();
-                    log.warn("Last from file DataAnalyticDto - [{}], timestampLong: [{}], timestampStr: [{}], soc: [{}]% ",
-                            location.getNameForFile(), lastAnalyticDtoFile.getTimestamp(), formatTimestamp(lastAnalyticDtoFile.getTimestamp(), datePatternGridStatus, UTC), lastAnalyticDtoFile.getBmsSoc());
-                    return dayPoints;
+                    if (dayPoints != null) {
+                        List<DataAnalyticDto> syncList = Collections.synchronizedList(new ArrayList<>(dayPoints));
+                        this.analyticCache.put(mapDateKey, syncList);
+                        if (!syncList.isEmpty()) {
+                            DataAnalyticDto lastAnalyticDtoFile = syncList.getLast();
+                            log.warn("Last from file DataAnalyticDto - [{}], timestampLong: [{}], timestampStr: [{}], soc: [{}]% ",
+                                    location.getNameForFile(), lastAnalyticDtoFile.getTimestamp(),
+                                    formatTimestamp(lastAnalyticDtoFile.getTimestamp(), datePatternGridStatus, UTC),
+                                    lastAnalyticDtoFile.getBmsSoc());
+                        }
+                        return syncList;
+                    }
                 }
             } catch (IOException e) {
                 log.error("Помилка читання архіву аналітики: {}", e.getMessage());
@@ -373,7 +379,6 @@ public class AnalyticService {
         // 2. Час суворо UTC
         ZonedDateTime zdtUtc = Instant.ofEpochMilli(finalTs).atZone(UTC);
         LocalDate utcDate = zdtUtc.toLocalDate();
-        int hourUtc = zdtUtc.getHour();
         String mapDateKey = generateMapDateKey(utcDate, locationType);
 
         // 3. Кеш
@@ -396,12 +401,9 @@ public class AnalyticService {
 
         // 5. Розрахунок дельт та тарифів
         if (locationType == LocationType.DACHA) {
-            double lastTotal = (last != null) ? last.getGridDailyTotalPower() : 0.0;
-            double deltaGrid = Math.max(0, dataHomeDto.getDailyGridPower() - lastTotal);
-
-            applyGridTariffLogic(analyticDto, last, deltaGrid, hourUtc);
-
             analyticDto.setGridDailyTotalPower(dataHomeDto.getDailyGridPower());
+            calculateGridTariffs(analyticDto, last);
+
             analyticDto.setHomeDailyPower(dataHomeDto.getDailyConsumptionPower());
             analyticDto.setBmsDailyDischarge(dataHomeDto.getDailyBatteryDischarge());
             analyticDto.setBmsDailyCharge(dataHomeDto.getDailyBatteryCharge());
@@ -409,12 +411,13 @@ public class AnalyticService {
             fillTemperatureData(analyticDto, tuyaDeviceService.deviceIdTemperatureInDacha, tuyaDeviceService.deviceIdTemperatureOutDacha);
         } else {
             double deltaTime = (double) updateRateMs / 3600000.0;
-            double deltaGridKwh = Math.max(0, (dataHomeDto.getGridPower() / 1000.0) * deltaTime);
             double deltaHomeKwh = (dataHomeDto.getHomePower() / 1000.0) * deltaTime;
             double deltaBmsKwh = (dataHomeDto.getBatteryVol() * dataHomeDto.getBatteryCurrent() * deltaTime) / 1000.0;
 
-            applyGridTariffLogic(analyticDto, last, deltaGridKwh, hourUtc);
-            analyticDto.setGridDailyTotalPower(analyticDto.getGridDailyDayPower() + analyticDto.getGridDailyNightPower());
+            double gridDailyTotalPowerLast = last != null ? last.getGridDailyTotalPower() : 0;
+            double deltaGridKwh = Math.max(0, (dataHomeDto.getGridPower() / 1000.0) * deltaTime);
+            analyticDto.setGridDailyTotalPower(gridDailyTotalPowerLast + deltaGridKwh);
+            calculateGridTariffs(analyticDto, last);
 
             double prevHome = (last != null) ? last.getHomeDailyPower() : 0.0;
             double prevDischarge = (last != null) ? last.getBmsDailyDischarge() : 0.0;
@@ -579,55 +582,20 @@ public class AnalyticService {
         return Paths.get(dirAnalytic, location.name() + separatorKey + monthSuffix + ".json");
     }
 
-    private
-    ZonedDateTime getZonedDateTimeInverter(long timestamp, LocationType locationType) {
-        return Instant.ofEpochMilli(timestamp)
-                .atZone(locationType.getZoneId());
-    }
-
     private void calculateGridTariffs(DataAnalyticDto current, DataAnalyticDto last) {
-        double totalGrid = current.getGridDailyTotalPower();
+        double currentTotal = current.getGridDailyTotalPower();
+        LocationType locationType = current.getLocation();
+        boolean isNight = HttpUtil.isNightTariff(current.getTimestamp(), locationType);
 
-        // Якщо це перша точка за добу
-        if (last == null) {
-            ZonedDateTime zdt = Instant.ofEpochMilli(current.getTimestamp()).atZone(current.getLocation().getZoneId());
-            int hour = zdt.getHour();
-            if (hour < dayStart || hour >= nightStart) {
-                current.setGridDailyNightPower(totalGrid);
-                current.setGridDailyDayPower(0.0);
-            } else {
-                current.setGridDailyDayPower(totalGrid);
-                current.setGridDailyNightPower(0.0);
-            }
+        if (last == null || currentTotal < last.getGridDailyTotalPower()) {
+            current.setGridDailyNightPower(isNight ? currentTotal : 0.0);
+            current.setGridDailyDayPower(isNight ? 0.0 : currentTotal);
             return;
         }
-        double delta = totalGrid - last.getGridDailyTotalPower();
-        if (delta < 0) delta = 0;
 
-        ZonedDateTime zdt = Instant.ofEpochMilli(current.getTimestamp()).atZone(current.getLocation().getZoneId());
-        int hour = zdt.getHour();
-
-        if (hour < dayStart || hour >= nightStart) {
-            current.setGridDailyNightPower(last.getGridDailyNightPower() + delta);
-            current.setGridDailyDayPower(last.getGridDailyDayPower());
-        } else {
-            current.setGridDailyDayPower(last.getGridDailyDayPower() + delta);
-            current.setGridDailyNightPower(last.getGridDailyNightPower());
-        }
-    }
-
-    private void applyGridTariffLogic(DataAnalyticDto current, DataAnalyticDto last, double deltaGrid, int hour) {
-        // Якщо перехід UTC доби (last == null), скидаємо лічильники в 0, щоб не було стрибка
-        double prevDay = (last != null) ? last.getGridDailyDayPower() : 0.0;
-        double prevNight = (last != null) ? last.getGridDailyNightPower() : 0.0;
-        // Тарифікація строго по UTC годині
-        if (hour < dayStart || hour >= nightStart) {
-            current.setGridDailyNightPower(prevNight + deltaGrid);
-            current.setGridDailyDayPower(prevDay);
-        } else {
-            current.setGridDailyDayPower(prevDay + deltaGrid);
-            current.setGridDailyNightPower(prevNight);
-        }
+        double delta = currentTotal - last.getGridDailyTotalPower();
+        current.setGridDailyNightPower(isNight ? last.getGridDailyNightPower() + delta : last.getGridDailyNightPower());
+        current.setGridDailyDayPower(isNight ? last.getGridDailyDayPower() : last.getGridDailyDayPower() + delta);
     }
 
     public DataHomeDto getEnrichedDataGolego() {

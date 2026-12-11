@@ -73,9 +73,6 @@ smart:
     dop-power-to-min: "${DOP_POWER_TO_MIN:800}"
     seasons-id: "${SEASONS_ID:3}"
   analytic:
-    zones:
-      day-start: 7
-      night-start: 23
     dir: "${ANALITIC_DIR:./analytic/}"
       # Каталог для аналітики
       # Інтервал оновлення в мілісекундах (4 хвилин)

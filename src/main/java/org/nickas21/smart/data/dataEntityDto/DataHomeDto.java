@@ -338,14 +338,15 @@ public class DataHomeDto {
         // 4.2. Баланс: якщо інвертор оновлювався не пізніше ніж 30 sec тому відносно BMS — беремо дані інвертора (синхронно з homePower)
 
         this.homePower = this.golegoHomePowerDefault;
+        if (inverterGolegoData90 != null && Math.abs(homePowerInv) > 0.001) {
+            this.homePower = homePowerInv;
+        }
+
         if (inverterGolegoData90 != null && (timestampBat - inverterLastMsWithTz) < 30_000L) {
             this.timestamp = inverterLastMsWithTz;
             this.batteryCurrent = batteryCurrentInv;
             this.batteryVol = batteryVolInv;
             this.batteryStatus = batteryStatusInv;
-            if (Math.abs(homePowerInv) > 0.001) {
-                this.homePower = homePowerInv;
-            }
         } else {
             this.timestamp = timestampBat;
             this.batteryCurrent = batteryCurrentBat;

@@ -75,13 +75,9 @@ import static org.nickas21.smart.tuya.constant.TuyaApi.TOKEN_GRANT_TYPE;
 import static org.nickas21.smart.tuya.constant.TuyaApi.VALUE;
 import static org.nickas21.smart.util.HttpUtil.creatHttpPathWithQueries;
 import static org.nickas21.smart.util.HttpUtil.getBodyHash;
-import static org.nickas21.smart.util.HttpUtil.hourNightTariffStartDopDacha;
-import static org.nickas21.smart.util.HttpUtil.hourNightTariffStartDopGolego;
 import static org.nickas21.smart.util.HttpUtil.isDeviceInHandleMode;
 import static org.nickas21.smart.util.HttpUtil.isNightTariff;
 import static org.nickas21.smart.util.HttpUtil.isSwitchRelayAfterNightOff;
-import static org.nickas21.smart.util.HttpUtil.minutesNightTariffStartDopDacha;
-import static org.nickas21.smart.util.HttpUtil.minutesNightTariffStartDopGolego;
 import static org.nickas21.smart.util.HttpUtil.offOnGridRelayDachaKey;
 import static org.nickas21.smart.util.HttpUtil.offOnKey;
 import static org.nickas21.smart.util.HttpUtil.tempCurrentKey;
@@ -92,6 +88,8 @@ import static org.nickas21.smart.util.JacksonUtil.objectToJsonNode;
 import static org.nickas21.smart.util.JacksonUtil.toJsonNode;
 import static org.nickas21.smart.util.JacksonUtil.toResponseEntityObjectNode;
 import static org.nickas21.smart.util.JacksonUtil.treeToValue;
+import static org.nickas21.smart.util.LocationType.DACHA;
+import static org.nickas21.smart.util.LocationType.GOLEGO;
 import static org.nickas21.smart.util.SolarmanSocUtil.SolarmanSocPercentage.PERCENTAGE_90;
 import static org.nickas21.smart.util.SolarmanSocUtil.SolarmanSocPercentage.REST_FLOAT;
 import static org.nickas21.smart.util.StringUtils.isBoolean;
@@ -1172,7 +1170,7 @@ public class TuyaDeviceService {
      */
     public void updateOnOfSwitchRelay(double batterySocFromSolarman, double batterySocFromUsr, double totalGridPower) {
         this.updateSwitchReleayDachaAndThermostatFirstFloor(batterySocFromSolarman, totalGridPower);
-        boolean nightTariff = isNightTariff(hourNightTariffStartDopGolego, minutesNightTariffStartDopGolego);
+        boolean nightTariff = isNightTariff(GOLEGO);
         this.updateOnOffSwitchGridRelayGolego(batterySocFromUsr, nightTariff);
         this.updateOnOffSwitchBoilerRelayGolego(nightTariff);
     }
@@ -1270,7 +1268,7 @@ public class TuyaDeviceService {
             deviceUpdate.setValueNew(deviceUpdate.getValueOld());
         }
         if (deviceUpdate.isUpdate()) {
-            log.info("Grid Relay Dacha switch: [{}] updated to [{}], night tariff: [{}].", device.getName(), paramOnOff ? "on" : "off",  isNightTariff(hourNightTariffStartDopDacha, minutesNightTariffStartDopDacha));
+            log.info("Grid Relay Dacha switch: [{}] updated to [{}], night tariff: [{}].", device.getName(), paramOnOff ? "on" : "off",  isNightTariff(DACHA));
             queueUpdate.put(device, deviceUpdate);
         } else {
             log.info("Grid Relay Dacha switch: [{}] not Update. [{}] changeValue [{}] currentValue [{}]",
@@ -1469,7 +1467,7 @@ public class TuyaDeviceService {
     public boolean batteryCriticalOrHeatNightSwitchRelayDachaOnOffWinter(double batterySocFromSolarman) {
         boolean isWinter = this.solarmanStationsService.getSolarmanStation().getSeasonsId() == Seasons.WINTER.getSeasonsId();
 
-        if (!isWinter || !isNightTariff(hourNightTariffStartDopDacha, minutesNightTariffStartDopDacha)) { // summer or day
+        if (!isWinter || !isNightTariff(DACHA)) { // summer or day
             this.batteryCriticalOrHeatNightDachaWinter = false;
             return false;
         }
