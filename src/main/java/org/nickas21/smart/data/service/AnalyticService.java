@@ -24,6 +24,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -320,17 +321,16 @@ public class AnalyticService {
         Path path = getPathFile(locationType, monthSuffix);
         try {
             if (Files.notExists(path.getParent())) Files.createDirectories(path.getParent());
-            Map<String, List<DataAnalyticDto>> monthData;
-            if (Files.exists(path)) {
-                String json = Files.readString(path, StandardCharsets.UTF_8);
-                monthData = objectMapper.readValue(json, new TypeReference<LinkedHashMap<String, List<DataAnalyticDto>>>() {});
-            } else {
-                monthData = new LinkedHashMap<>();
-            }
+
+            // 1. Безпечне читання: при битому JSON копіює в .corrupt.<ts> і повертає порожню мапу
+            Map<String, List<DataAnalyticDto>> monthData = readMonthlyMapSafely(path, locationType);
+
+            // 2. Оновлення лише поточного дня
             String mapDateKey = generateMapDateKey(localDate, locationType);
             monthData.put(mapDateKey, new ArrayList<>(dtos));
-            String resultJson = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(monthData);
-            Files.writeString(path, resultJson, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+
+            // 3. Атомарний запис через .tmp + ATOMIC_MOVE
+            writeMonthlyMapAtomically(path, monthData);
         } catch (IOException e) {
             log.error("Помилка запису: ", e);
         }
@@ -460,40 +460,26 @@ public class AnalyticService {
     }
 
     private synchronized void saveToMonthlyFile(long timestamp, LocationType location) {
-        // Використовуємо UTC для визначення місяця та імені файлу
         ZonedDateTime zdtUtc = Instant.ofEpochMilli(timestamp).atZone(UTC);
         String monthSuffix = zdtUtc.format(DateTimeFormatter.ofPattern(patternMonthFile));
         Path path = getPathFile(location, monthSuffix);
 
         try {
-            // 1. Створюємо директорії лише якщо їх реально немає
             Path parent = path.getParent();
             if (parent != null && Files.notExists(parent)) {
                 Files.createDirectories(parent);
             }
 
-            // 2. Використовуємо LinkedHashMap для збереження порядку днів у файлі
-            Map<String, List<DataAnalyticDto>> monthData = new LinkedHashMap<>();
-
-            // 3. Читаємо файл через потік (Stream), це швидше і споживає менше пам'яті, ніж readString
-            if (Files.exists(path)) {
-                try (InputStream is = Files.newInputStream(path)) {
-                    monthData = objectMapper.readValue(is, new TypeReference<LinkedHashMap<String, List<DataAnalyticDto>>>() {});
-                }
-            }
-
-            // 4. Оновлюємо дані лише для конкретного дня
-            // Використовуємо UTC дату для ключа в мапі
+            Map<String, List<DataAnalyticDto>> monthData = readMonthlyMapSafely(path, location);
             String mapDateKey = generateMapDateKey(zdtUtc.toLocalDate(), location);
             List<DataAnalyticDto> dailyCache = this.analyticCache.get(mapDateKey);
 
             if (dailyCache != null) {
                 monthData.put(mapDateKey, new ArrayList<>(dailyCache));
-                objectMapper.writerWithDefaultPrettyPrinter().writeValue(path.toFile(), monthData);
+                writeMonthlyMapAtomically(path, monthData);
             }
         } catch (IOException e) {
-            log.error("Failed to save file for {}: {}", monthSuffix, e.getMessage());
-            throw new RuntimeException("FileSystem error for " + monthSuffix, e);
+            log.error("Failed to save file for {}: {}", monthSuffix, e.getMessage(), e);
         }
     }
 
@@ -633,5 +619,114 @@ public class AnalyticService {
             dto.setDailyBatteryDischarge(0.0);
             dto.setDailyProductionSolarPower(0.0);
         }
+    }
+
+    private Map<String, List<DataAnalyticDto>> readMonthlyMapSafely(Path path, LocationType location) {
+        Map<String, List<DataAnalyticDto>> result = new LinkedHashMap<>();
+        if (!Files.exists(path)) {
+            return result;
+        }
+
+        try (InputStream is = Files.newInputStream(path)) {
+            Map<String, List<DataAnalyticDto>> parsed = objectMapper.readValue(
+                    is, new TypeReference<LinkedHashMap<String, List<DataAnalyticDto>>>() {}
+            );
+            return parsed != null ? parsed : result;
+        } catch (Exception e) {
+            ZoneId zoneId = location != null && location.getZoneId() != null
+                    ? location.getZoneId()
+                    : ZoneId.systemDefault();
+            String ts = DateTimeFormatter.ofPattern("dd-HH-mm")
+                    .withZone(zoneId)
+                    .format(Instant.now());
+            Path quarantine = path.resolveSibling(path.getFileName().toString() + ".corrupt." + ts);
+            try {
+                Files.copy(path, quarantine, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                log.error("Corrupted analytic file for {} backed up to {}: {}", location, quarantine, e.getMessage());
+            } catch (IOException copyEx) {
+                log.error("Failed to backup corrupted analytic file {} for {}: {}", path, location, copyEx.getMessage());
+            }
+            return result;
+        }
+    }
+
+    private void writeMonthlyMapAtomically(Path targetPath, Map<String, List<DataAnalyticDto>> monthData) throws IOException {
+        Path parent = targetPath.getParent();
+        if (parent != null && Files.notExists(parent)) {
+            Files.createDirectories(parent);
+        }
+
+        Path tempFile = Files.createTempFile(
+                parent != null ? parent : Paths.get("."),
+                targetPath.getFileName().toString() + ".",
+                ".tmp"
+        );
+
+        try {
+            byte[] jsonBytes = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(monthData);
+            Files.write(tempFile, jsonBytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
+            try {
+                Files.move(
+                        tempFile,
+                        targetPath,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                );
+            } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+                Files.move(tempFile, targetPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tempFile);
+        }
+    }
+
+    public List<Path> findRawFilesForPeriod(LocationType location, String period) throws IOException {
+        Path dir = Paths.get(dirAnalytic);
+        if (!Files.exists(dir)) {
+            return List.of();
+        }
+
+        String locPrefix = location.name() + separatorKey;
+        String norm = period == null ? "" : period.trim().replace('/', '-').replace('.', '-');
+
+        final String key;
+        if (norm.matches("\\d{4}-\\d{2}-\\d{2}") || norm.matches("\\d{4}-\\d{2}")) {
+            key = norm.substring(0, 7); // YYYY-MM
+        } else if (norm.matches("\\d{4}")) {
+            key = norm; // YYYY
+        } else {
+            key = norm;
+        }
+
+        try (var stream = Files.list(dir)) {
+            return stream
+                    .filter(Files::isRegularFile)
+                    .filter(p -> {
+                        String name = p.getFileName().toString();
+                        if (!name.startsWith(locPrefix)) {
+                            return false;
+                        }
+                        return key.isEmpty() || name.contains(key);
+                    })
+                    .sorted(Comparator.comparing(p -> p.getFileName().toString()))
+                    .toList();
+        }
+    }
+
+    public String buildRawZipName(LocationType location, String period) {
+        return location.name() + separatorKey + period + "_raw.zip";
+    }
+
+    public byte[] createRawExportZipBytes(LocationType location, String period) throws IOException {
+        List<Path> files = findRawFilesForPeriod(location, period);
+        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(baos)) {
+            for (Path file : files) {
+                zos.putNextEntry(new java.util.zip.ZipEntry(file.getFileName().toString()));
+                Files.copy(file, zos);
+                zos.closeEntry();
+            }
+        }
+        return baos.toByteArray();
     }
 }

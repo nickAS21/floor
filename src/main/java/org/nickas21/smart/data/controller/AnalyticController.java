@@ -78,4 +78,19 @@ public class AnalyticController {
             return ResponseEntity.badRequest().body("Error: " + e.getMessage());
         }
     }
+
+    @GetMapping("/export/raw")
+    public ResponseEntity<byte[]> exportRaw(
+            @RequestParam String period,
+            @RequestParam String locationType) throws java.io.IOException {
+        LocationType location = LocationType.getByName(locationType);
+        String zipName = this.analyticService.buildRawZipName(location, period);
+        byte[] bytes = this.analyticService.createRawExportZipBytes(location, period);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + zipName + "\"")
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .contentLength(bytes.length)
+                .body(bytes);
+    }
 }
