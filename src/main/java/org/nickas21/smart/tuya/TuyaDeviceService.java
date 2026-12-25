@@ -1376,7 +1376,7 @@ public class TuyaDeviceService {
                 if (gridRelayDachaSwitchOffOnOLd != gridRelayDachaSwitchOffOnNew) {
                     Device device = this.devices.getDevIds().get(this.getGridRelayCodeIdDacha());
                     this.updateSwitchRelayDacha(device, gridRelayDachaSwitchOffOnNew);
-                    log.info("updateGridRelayDachaSwitchOffOnFirstFloor: [{}] msgError: [{}]", gridRelayDachaSwitchOffOnNew, msg == null ? "empty" : msg);
+                    log.info("updateGridRelayDachaSwitchOffOnFirstFloor: gridRelayDachaSwitchOffOnOLd: [{}]  gridRelayDachaSwitchOffOnNew: [{}] msgError: [{}]", gridRelayDachaSwitchOffOnOLd, gridRelayDachaSwitchOffOnNew, msg == null ? "empty" : msg);
                 }
 
                 if (isUpdateSwitchThermostat) {

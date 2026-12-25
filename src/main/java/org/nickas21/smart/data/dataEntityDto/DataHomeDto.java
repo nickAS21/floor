@@ -1,5 +1,6 @@
 package org.nickas21.smart.data.dataEntityDto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Data;
@@ -47,7 +48,7 @@ import static org.nickas21.smart.util.StringUtils.formatTimestamp;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class DataHomeDto {
 
-    private final double golegoHomePowerDefault = 42.0; // only  2 - WiFi routers
+    private static final double golegoHomePowerDefault = 42.0; // only  2 - WiFi routers
     public static final String datePatternGridStatus = "yyyy-MM-dd HH:mm";
     private static final long APP_START_TIME = System.currentTimeMillis();
 
@@ -69,6 +70,9 @@ public class DataHomeDto {
     double homePower;
     boolean gridStatusRealTimeOnLine;
     boolean gridStatusRealTimeSwitch;
+
+    @JsonIgnore
+    String gridStatusRelay;  // Pull-in, Break
     double gridPower;
     Map<Integer, Double> gridVoltages = new ConcurrentHashMap<>();
 
@@ -100,6 +104,7 @@ public class DataHomeDto {
         this.inverterPower = LocationType.DACHA.getInverterPowerDefault() * propsDascha.getPortInverterDachaCount();
         PowerValueRealTimeData powerValueRealTimeData = solarmanTuyaService.getPowerValueRealTimeData();
         if (powerValueRealTimeData != null && powerValueRealTimeData.getCollectionTime() != null) {
+            this.gridStatusRelay = powerValueRealTimeData.getGridStatusRelay();
             long ts = powerValueRealTimeData.getCollectionTime() * 1000L;
             long offsetMs = updateTimeStampToUtc(ts, LocationType.DACHA.getZoneId());
             this.timestamp = ts + offsetMs;
@@ -176,16 +181,17 @@ public class DataHomeDto {
             }
         }
         // Мережа реально подається на інвертори лише коли реле OnLine І Switch увімкнено
+        // gridStatusRelay; Pull-in, Break
         if (!this.isGridRelayActive()) {
             this.gridPower = 0.0;
             this.gridVoltages.put(1, 0.0);
-            this.gridVoltages.put(2,0.0);
+            this.gridVoltages.put(2, 0.0);
             this.gridVoltages.put(3, 0.0);
 
             // Заходимо в корекцію ТІЛЬКИ якщо реальні дані вже надійшли (після старту timestamp > 0, batteryVol > 0) та ще залишився статус - charged battery
             if (this.timestamp > 0 && this.batteryVol > 0 && (this.batteryCurrent > 0 || this.batteryPower > 0)) {
                 // Баланс: Сонце - Дім - Власне споживання інверторів
-                double balancedBatteryPower = this.solarPower - this.homePower -  this.inverterPower;
+                double balancedBatteryPower = this.solarPower - this.homePower - this.inverterPower;
 
                 this.batteryPower = Math.round(balancedBatteryPower * 100.0) / 100.0;
                 this.batteryCurrent = Math.round((this.batteryPower / this.batteryVol) * 1000.0) / 1000.0;
@@ -496,6 +502,11 @@ public class DataHomeDto {
     }
 
     private boolean isGridRelayActive() {
+        // Pull-in, Break
+        if ("Pull-in".equals(this.gridStatusRelay)) {
+            this.gridStatusRealTimeOnLine = true;
+            this.gridStatusRealTimeSwitch = true;
+        }
         return  this.gridStatusRealTimeOnLine && this.gridStatusRealTimeSwitch;
     }
 }
