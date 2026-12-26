@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -216,7 +217,10 @@ public class HttpUtil {
      * if dop = 1:20 - then in one day, else if dop = 0 then two day
      */
     public static boolean isNightTariff(LocationType locationType) {
-        return isNightTariff(Instant.now().toEpochMilli(), locationType, 0);
+        long localMillis = LocalDateTime.now(locationType.getZoneId())
+                .toInstant(UTC)
+                .toEpochMilli();
+        return isNightTariff(localMillis, locationType, 0);
     }
 
     /**\
