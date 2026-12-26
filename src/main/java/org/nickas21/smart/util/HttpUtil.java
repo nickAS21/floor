@@ -104,6 +104,7 @@ public class HttpUtil {
 //    public static final int minutesNightTariffStartDopGolego = 0; //  Проблема: якщо реальний час: Дача лічильник  => +1:17 Станом на 10/10/2025 => Тому включення полів в 0:30
     public static final int hourNightTariffFinish = 6;
     public static final int minutesNightTariffFinish = 50;  // Finish night tariff 6:50
+    public static final int dopMinutesForGridNight = 5;  // Finish night tariff 6:50
 
 
     public static String toLocaleTimeString(Long milliSec) {
@@ -207,7 +208,7 @@ public class HttpUtil {
         int curHour = now.getHour();
         int curMinutes = now.getMinute();
 
-        return (curHour == hourNightTariffFinish && curMinutes >= (minutesNightTariffFinish + 5)) ||
+        return (curHour == hourNightTariffFinish && curMinutes >= (minutesNightTariffFinish + dopMinutesForGridNight)) ||
                 curHour == (hourNightTariffFinish + 1);
     }
 
@@ -215,13 +216,16 @@ public class HttpUtil {
      * if dop = 1:20 - then in one day, else if dop = 0 then two day
      */
     public static boolean isNightTariff(LocationType locationType) {
-        return isNightTariff(Instant.now().toEpochMilli(), locationType);
+        return isNightTariff(Instant.now().toEpochMilli(), locationType, 0);
     }
 
-    public static boolean isNightTariff(long timestamp, LocationType locationType) {
+    /**\
+     * dopMinutesForGridNight = 5 min in analityc
+     */
+    public static boolean isNightTariff(long timestamp, LocationType locationType, int dopMinutesForGridNight) {
         LocalTime nowTimestamp = Instant.ofEpochMilli(timestamp).atZone(UTC).toLocalTime();
         LocalTime start = LocalTime.of(timeLocalNightTariffStart, 0);
-        LocalTime end = LocalTime.of(hourNightTariffFinish, minutesNightTariffFinish);
+        LocalTime end = LocalTime.of(hourNightTariffFinish, minutesNightTariffFinish).plusMinutes(dopMinutesForGridNight);
 
         if (locationType != null) {
             start = start.plusHours(locationType.getDopHour())

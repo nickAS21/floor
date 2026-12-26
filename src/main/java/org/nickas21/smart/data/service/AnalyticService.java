@@ -39,6 +39,7 @@ import java.util.stream.Collectors;
 import static java.time.ZoneOffset.UTC;
 import static org.nickas21.smart.data.dataEntityDto.DataHomeDto.datePatternGridStatus;
 import static org.nickas21.smart.data.dataEntityDto.DataHomeDto.updateTimeStampToUtc;
+import static org.nickas21.smart.util.HttpUtil.dopMinutesForGridNight;
 import static org.nickas21.smart.util.StringUtils.formatTimestamp;
 
 @Slf4j
@@ -571,7 +572,7 @@ public class AnalyticService {
     private void calculateGridTariffs(DataAnalyticDto current, DataAnalyticDto last) {
         double currentTotal = current.getGridDailyTotalPower();
         LocationType locationType = current.getLocation();
-        boolean isNight = HttpUtil.isNightTariff(current.getTimestamp(), locationType);
+        boolean isNight = HttpUtil.isNightTariff(current.getTimestamp(), locationType, dopMinutesForGridNight);
 
         if (last == null || currentTotal < last.getGridDailyTotalPower()) {
             current.setGridDailyNightPower(isNight ? currentTotal : 0.0);
