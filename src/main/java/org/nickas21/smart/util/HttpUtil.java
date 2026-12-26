@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -18,7 +19,9 @@ import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
+import static java.time.ZoneOffset.UTC;
 import static org.nickas21.smart.tuya.constant.TuyaApi.EMPTY_HASH;
+import static org.nickas21.smart.util.LocationType.DACHA;
 
 @Slf4j
 public class HttpUtil {
@@ -90,7 +93,7 @@ public class HttpUtil {
     public static final String productionDailySolarPowerKey = "Etdy_ge1";   // kWh
 
     public static final Locale locale = Locale.forLanguageTag("en-US");
-    public static final ZoneId timeZoneMain =LocationType.DACHA.getZoneId();
+    public static final ZoneId timeZoneMain = DACHA.getZoneId();
     // Проблема: якщо реальний час: 18:40, Дача лічильник 17:27 => +1:13
     // Поправка                      00:13                     23:00
     public static final int timeLocalNightTariffStart = 23;
@@ -131,24 +134,11 @@ public class HttpUtil {
                 .withZone(timeZoneMain);
         return formatter.format(curInst);
     }
+
     public static int toLocaleDateTimeHour() {
         Instant curInst = Instant.now();
         ZonedDateTime localDateTime = curInst.atZone(ZoneId.systemDefault());
         return localDateTime.getHour();
-    }
-
-    public static int toLocaleDateTimeMinutes() {
-        Instant curInst = Instant.now();
-        ZonedDateTime localDateTime = curInst.atZone(ZoneId.systemDefault());
-        return localDateTime.getMinute();
-    }
-
-    public static int getCurrentTotalMinutes() {
-        Instant curInst = Instant.now();
-        ZonedDateTime localDateTime = curInst.atZone(ZoneId.systemDefault());
-        int hour = localDateTime.getHour();
-        int min = localDateTime.getMinute();
-        return hour * 60 + min;
     }
 
     public static String toLocaleDateTimeStringToTelegram(Long milliSec) {
@@ -209,13 +199,15 @@ public class HttpUtil {
     }
 
     /**
-     * curHour == (6:50 - 8:00)
+     * curHour == (6:55 - 8:00)
      * return true
      */
-    public static boolean isSwitchRelayAfterNightOff(){
-        int curHour = toLocaleDateTimeHour();
-        int curMinutes = toLocaleDateTimeMinutes();
-        return (curHour == (hourNightTariffFinish) && curMinutes >= minutesNightTariffFinish) ||
+    public static boolean isSwitchRelayAfterNightOffDacha() {
+        ZonedDateTime now = ZonedDateTime.now(DACHA.getZoneId());
+        int curHour = now.getHour();
+        int curMinutes = now.getMinute();
+
+        return (curHour == hourNightTariffFinish && curMinutes >= (minutesNightTariffFinish + 5)) ||
                 curHour == (hourNightTariffFinish + 1);
     }
 
@@ -227,23 +219,17 @@ public class HttpUtil {
     }
 
     public static boolean isNightTariff(long timestamp, LocationType locationType) {
-        int dopHour = (locationType != null) ? locationType.getDopHour() : 0;
-        int dopMinutes = (locationType != null) ? locationType.getDopMinutes() : 0;
-        ZoneId zoneId = (locationType != null && locationType.getZoneId() != null)
-                ? locationType.getZoneId()
-                : ZoneId.systemDefault();
+        LocalTime nowTimestamp = Instant.ofEpochMilli(timestamp).atZone(UTC).toLocalTime();
+        LocalTime start = LocalTime.of(timeLocalNightTariffStart, 0);
+        LocalTime end = LocalTime.of(hourNightTariffFinish, minutesNightTariffFinish);
 
-        ZonedDateTime zdt = Instant.ofEpochMilli(timestamp).atZone(zoneId);
-        int currentTotalMinutes = zdt.getHour() * 60 + zdt.getMinute();
-
-        int startTotalMinutes = (timeLocalNightTariffStart * 60) + (dopHour * 60 + dopMinutes);
-        startTotalMinutes %= 1440;
-        int endTotalMinutes = hourNightTariffFinish * 60 + minutesNightTariffFinish;
-
-        if (startTotalMinutes > endTotalMinutes) { // через північ (наприклад, 23:00 -> 06:50)
-            return currentTotalMinutes >= startTotalMinutes || currentTotalMinutes < endTotalMinutes;
-        } else { // в межах однієї доби
-            return currentTotalMinutes >= startTotalMinutes && currentTotalMinutes < endTotalMinutes;
+        if (locationType != null) {
+            start = start.plusHours(locationType.getDopHour())
+                    .plusMinutes(locationType.getDopMinutes());
         }
+
+        return start.isAfter(end)
+                ? !nowTimestamp.isBefore(start) || nowTimestamp.isBefore(end)
+                : !nowTimestamp.isBefore(start) && nowTimestamp.isBefore(end);
     }
 }

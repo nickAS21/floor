@@ -77,7 +77,7 @@ import static org.nickas21.smart.util.HttpUtil.creatHttpPathWithQueries;
 import static org.nickas21.smart.util.HttpUtil.getBodyHash;
 import static org.nickas21.smart.util.HttpUtil.isDeviceInHandleMode;
 import static org.nickas21.smart.util.HttpUtil.isNightTariff;
-import static org.nickas21.smart.util.HttpUtil.isSwitchRelayAfterNightOff;
+import static org.nickas21.smart.util.HttpUtil.isSwitchRelayAfterNightOffDacha;
 import static org.nickas21.smart.util.HttpUtil.offOnGridRelayDachaKey;
 import static org.nickas21.smart.util.HttpUtil.offOnKey;
 import static org.nickas21.smart.util.HttpUtil.tempCurrentKey;
@@ -1264,7 +1264,7 @@ public class TuyaDeviceService {
         }
 
         DeviceUpdate deviceUpdate = getDeviceUpdate(paramOnOff, device);
-        if (!isSwitchRelayAfterNightOff() && this.devicesChangeHandleControlDacha) {
+        if (!isSwitchRelayAfterNightOffDacha() && this.devicesChangeHandleControlDacha) {
             deviceUpdate.setValueNew(deviceUpdate.getValueOld());
         }
         if (deviceUpdate.isUpdate()) {
@@ -1329,7 +1329,7 @@ public class TuyaDeviceService {
                 } else if (this.solarmanStationsService.getSolarmanStation().getSeasonsId() == Seasons.SUMMER.getSeasonsId()) {
                     gridRelayDachaSwitchOffOnNew = false;
                 } else {
-                    if (isSwitchRelayAfterNightOff()) {
+                    if (isSwitchRelayAfterNightOffDacha()) {
                         isUpdateSwitchThermostat = true;
                         gridRelayDachaSwitchOffOnNew = false;
                         thermostatValueNew = this.getDeviceProperties().getTempSetMin();

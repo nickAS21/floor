@@ -106,6 +106,7 @@ public class DataHomeDto {
         if (powerValueRealTimeData != null && powerValueRealTimeData.getCollectionTime() != null) {
             this.gridStatusRelay = powerValueRealTimeData.getGridStatusRelay();
             long ts = powerValueRealTimeData.getCollectionTime() * 1000L;
+
             long offsetMs = updateTimeStampToUtc(ts, LocationType.DACHA.getZoneId());
             this.timestamp = ts + offsetMs;
             this.batterySoc = powerValueRealTimeData.getBatterySocValue();
@@ -182,7 +183,7 @@ public class DataHomeDto {
         }
         // Мережа реально подається на інвертори лише коли реле OnLine І Switch увімкнено
         // gridStatusRelay; Pull-in, Break
-        if (!this.isGridRelayActive()) {
+        if (!this.isGridRelayActiveDacha()) {
             this.gridPower = 0.0;
             this.gridVoltages.put(1, 0.0);
             this.gridVoltages.put(2, 0.0);
@@ -339,7 +340,7 @@ public class DataHomeDto {
         Map.Entry<Long, Boolean>  lastUpdateTimeGridStatusEntryGolego =  tuyaDeviceService.getLastUpdateTimeGridStatusInfoGolego();
         this.timestampLastUpdateGridStatus = lastUpdateTimeGridStatusEntryGolego != null ? formatTimestamp(lastUpdateTimeGridStatusEntryGolego.getKey(), datePatternGridStatus) :
                 formatTimestamp(APP_START_TIME, datePatternGridStatus);
-        boolean isGridRelayActiveGolego = this.isGridRelayActive();
+        boolean isGridRelayActiveGolego = this.gridStatusRealTimeOnLine && this.gridStatusRealTimeSwitch;
 
         // 4.2. Баланс: якщо інвертор оновлювався не пізніше ніж 30 sec тому відносно BMS — беремо дані інвертора (синхронно з homePower)
 
@@ -501,7 +502,7 @@ public class DataHomeDto {
         this.inverterPower = Math.round(rawInverterPower * 100.0) / 100.0;
     }
 
-    private boolean isGridRelayActive() {
+    private boolean isGridRelayActiveDacha() {
         // Pull-in, Break
         if ("Pull-in".equals(this.gridStatusRelay)) {
             this.gridStatusRealTimeOnLine = true;
